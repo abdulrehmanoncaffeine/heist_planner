@@ -140,7 +140,7 @@ push(A_MOVE, r, e->ticks); // vents take edge.ticks ticks
 bool routeReady(int id) const { if (id == R_MINE) return rv[R_MINE].plan.nSteps > 0; return rv[id].have && rv[id].plan.ok && rv[id].plan.nSteps > 0; }
 void refreshButtons() {
 RouteView& m = rv[R_MINE]; bWait.enabled = drawing; bCrack.enabled = drawing && m.lastRoom == app.level.vaultRoom && !m.cracked;
-bUndo.enabled = !undoSt.empty(); bRedo.enabled = !redoSt.empty(); bRun.enabled = routeReady(sel);
+bUndo.enabled = !undoSt.empty(); bRedo.enabled = !redoSt.empty(); bRun.enabled = true; if (routeReady(sel)) bRun.setText("Run"); else bRun.setText("By hand"); // no route: Run plays by hand
 for (int i = 0; i < R_COUNT; i++) bSel[i].enabled = routeReady(i);
 if (drawing) bDraw.setText("Done"); else bDraw.setText("Draw route");
 }
@@ -154,7 +154,7 @@ if (bWait.clicked(e)) { push(A_WAIT, rv[R_MINE].lastRoom, 1); return; }
 if (bCrack.clicked(e)) { push(A_CRACK, rv[R_MINE].lastRoom, app.level.crackTicks); return; }
 if (bUndo.clicked(e)) { undo(); return; }
 if (bRedo.clicked(e)) { redo(); return; }
-if (bRun.clicked(e)) { app.plan = rv[sel].plan; app.plan.ok = true; app.havePlan = true; app.go(SC_RUN); return; }
+if (bRun.clicked(e)) { if (routeReady(sel)) { app.plan = rv[sel].plan; app.plan.ok = true; app.havePlan = true; } else app.havePlan = false; app.go(SC_RUN); return; } // no route: manual play
 if (bBack.clicked(e)) { app.back(); return; }
 bGreedy.box.setPosition(bGreedy.box.getPosition().x, tableY()); bGreedy.label.setPosition(bGreedy.box.getPosition().x + 12.f, tableY() + 1.f); bExact.box.setPosition(bExact.box.getPosition().x, tableY()); bExact.label.setPosition(bExact.box.getPosition().x + 12.f, tableY() + 1.f);
 if (app.level.nLoot > 0 && bGreedy.clicked(e)) { runLoot(0); return; }
