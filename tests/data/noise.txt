@@ -1,0 +1,24 @@
+# Noise: door 0-1 is creaky (noise 1). The guard stands in room 4, next to the Hall, for ticks 0-2 and then in room 5 (two hops from the Hall).
+LEVEL Noise_Test
+MAXTICKS 40
+CRACK 1
+ROOMS 6
+0 Start START 100 300
+1 Hall NORMAL 250 300
+2 Vault VAULT 400 300
+3 Roof EXIT 550 300
+4 Side NORMAL 250 450
+5 Closet NORMAL 250 580
+EDGES 5
+0 1 DOOR 1 1 0 0
+1 2 DOOR 1 0 0 0
+2 3 DOOR 1 0 0 0
+1 4 DOOR 1 0 0 0
+4 5 DOOR 1 0 0 0
+GUARDS 1
+0 6 4 4 4 5 5 5
+CAMERAS 0
+KEYS 0
+ITEMS 0
+LOOT 0 0
+END
