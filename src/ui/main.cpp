@@ -3,11 +3,11 @@
 #include "ui/App.h"
 #include "ui/Theme.h"
 int main() {
-sf::RenderWindow win(sf::VideoMode(Theme::WIN_W, Theme::WIN_H), "Heist Planner");
+sf::ContextSettings cs; cs.antialiasingLevel = 4; // smoother circles and lines
+sf::RenderWindow win(sf::VideoMode(Theme::WIN_W, Theme::WIN_H), "Heist Planner", sf::Style::Default, cs);
 win.setFramerateLimit(60);
 static App app; // static: App holds a Level and a Simulation, too big for the stack
-if (!app.font.loadFromFile("assets/font.ttf")) return 1;
-if (!app.bold.loadFromFile("assets/font_bold.ttf")) return 1;
+if (!app.loadFonts()) return 1; // all six fonts must load
 app.init();
 sf::Clock clock;
 while (win.isOpen()) {

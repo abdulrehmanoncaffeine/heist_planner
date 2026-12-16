@@ -17,6 +17,11 @@ enum ScreenId { SC_LOGIN, SC_MENU, SC_LEVELS, SC_PLAN, SC_RUN, SC_RESULT, SC_REP
 class App {
 public:
 sf::Font font, bold; // regular and semibold Barlow
+sf::Font display, displaySemi, mono, monoMed; // Barlow Condensed Bold and SemiBold (headings, buttons), IBM Plex Mono and Medium (labels)
+bool loadFonts() { // loads all six fonts; false when any file is missing
+return font.loadFromFile("assets/font.ttf") && bold.loadFromFile("assets/font_bold.ttf") && display.loadFromFile("assets/display.ttf") &&
+displaySemi.loadFromFile("assets/display_semi.ttf") && mono.loadFromFile("assets/mono.ttf") && monoMed.loadFromFile("assets/mono_medium.ttf");
+}
 Level level; Simulation sim; DangerMap dm; AuthService auth; Leaderboard board; User user; // shared engine objects
 Screen* screens[SC_COUNT]; int current = 0; LinkedStack<int> history; // history = where Back returns to
 std::string levelFile, levelTitle; // the level chosen on Level select
