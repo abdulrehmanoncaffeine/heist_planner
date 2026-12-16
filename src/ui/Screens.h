@@ -10,3 +10,4 @@ Screen* makeResultScreen(App& app); // Result: outcome, score breakdown, rank an
 Screen* makeBoardScreen(App& app); // Leaderboard: top 10 per level with merge-sort buttons
 Screen* makeReplayScreen(App& app); // Replay: step, step back and scrub through a run
 Screen* makeBenchScreen(App& app); // Benchmark: sort table, bar chart and planner timings
+Screen* makeChiefScreen(App& app); // Security Chief: edit loops and cameras, test and save
