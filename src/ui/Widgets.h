@@ -20,9 +20,9 @@ return e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mo
 box.getGlobalBounds().contains((float)e.mouseButton.x, (float)e.mouseButton.y);
 }
 void draw(sf::RenderWindow& w) {
-if (!enabled) { box.setFillColor(Theme::Panel); label.setFillColor(Theme::TextDim); } // disabled look
+if (!enabled) { box.setFillColor(Theme::Panel); box.setOutlineThickness(-1.f); box.setOutlineColor(Theme::BoxOutline); label.setFillColor(Theme::TextDim); } // disabled: outline only, so it still reads as a button
 else {
-label.setFillColor(Theme::Text);
+box.setOutlineThickness(0.f); label.setFillColor(Theme::Text);
 if (hot) box.setFillColor(Theme::ButtonHot); // hover colour
 else box.setFillColor(Theme::Button);
 }
