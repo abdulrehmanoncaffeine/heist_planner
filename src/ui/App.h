@@ -29,6 +29,7 @@ App() { for (int i = 0; i < SC_COUNT; i++) screens[i] = NULL; }
 void init(); // loads the user file and the leaderboard, current = SC_LOGIN
 void go(int id); // push the current screen and show id (ignored while id has no screen)
 void back(); // return to the previous screen
+void jump(int id); // forget the history and show id (Menu, Logout)
 void screenshot(sf::RenderWindow& w); // F12 saves docs/screenshots/shot_N.png
 bool loadLevelFile(const std::string& file, std::string& err); // loads data/levels/<file> into level
 };

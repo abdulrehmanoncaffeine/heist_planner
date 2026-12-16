@@ -7,6 +7,7 @@ auth.load("data/users.txt"); board.load("data/scores.txt"); // users and leaderb
 for (int i = 0; i < SC_COUNT; i++) screens[i] = NULL; // screens are created by the screen files
 screens[SC_PLAN] = makePlanScreen(*this);
 screens[SC_RUN] = makeRunScreen(*this);
+screens[SC_LOGIN] = makeLoginScreen(*this);
 current = SC_LOGIN;
 }
 void App::go(int id) {
@@ -18,6 +19,10 @@ if (history.empty()) return; // nowhere to go
 int prev = history.top(); // peek first so a missing screen keeps the history intact
 if (screens[prev] == NULL) return;
 history.pop(); current = prev; screens[current]->onEnter();
+}
+void App::jump(int id) {
+if (id < 0 || id >= SC_COUNT || screens[id] == NULL) return; // nothing to show
+history.clear(); current = id; screens[id]->onEnter(); // a fresh start, so Back never walks into an old run
 }
 void App::screenshot(sf::RenderWindow& w) {
 static int n = 0; sf::Texture t; t.create(w.getSize().x, w.getSize().y); t.update(w);
