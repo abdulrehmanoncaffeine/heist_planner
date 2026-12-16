@@ -3,6 +3,7 @@
 #include "ui/Renderer.h"
 #include "ui/Widgets.h"
 #include "ui/Theme.h"
+#include "ui/ScreenKit.h"
 #include "ds/Sorting.h"
 #include "core/Level.h"
 #include <ctime>
@@ -10,11 +11,13 @@
 
 const int BOARD_TOP = 10;             // rows in the table
 const int BOARD_LEVELS = 12;          // most level tabs read from the index
-const float TABLE_X = 60.f;           // table left edge
-const float TABLE_R = 860.f;          // table right edge
-const float ROW_H = 34.f;             // row height
-const float HEAD_Y = 132.f;           // header row text
-const float ROWS_Y = 162.f;           // first data row
+const float TABLE_X = 56.f;           // table left edge
+const float TABLE_R = 864.f;          // table right edge
+const float ROW_H = 40.f;             // row height
+const float TAB_Y = 84.f;             // level tab row
+const float HEAD_Y = 142.f;           // header row, vertical centre
+const float ROWS_Y = 158.f;           // first data row
+const float PANEL_TOP = 76.f;         // top of both panels
 
 enum SortMode { SORT_RANK, SORT_SCORE, SORT_TIME, SORT_ALERTS }; // SORT_RANK = leaderboard order, no sort run
 struct Row { ScoreRec rec; int rank; }; // rank = place on the leaderboard by score, kept when the rows are re-sorted
@@ -29,10 +32,10 @@ return std::string(buf);
 class BoardScreen : public Screen {
 public:
 BoardScreen(App& a) : app(a) {
-float x = (float)Theme::PANEL_X;
+float x = (float)Theme::PANEL_X + 16.f;
 const char* sn[3] = { "By score", "By time", "By alerts" };
-for (int i = 0; i < 3; i++) sortBtn[i].init(app.font, sn[i], x, 76.f + (float)i * 48.f, 340.f, 40.f);
-backBtn.init(app.font, "Back", x, 596.f, 340.f, 40.f);
+for (int i = 0; i < 3; i++) Kit::style(sortBtn[i], app.displaySemi, sn[i], x, PANEL_TOP + 52.f + (float)i * 48.f, (float)Theme::PANEL_W - 32.f, 40.f, BS_SECONDARY, 22);
+Kit::initBack(app, backBtn);
 }
 void onEnter() override {
 nLevels = readLevelIndex("data/levels/index.txt", entries, BOARD_LEVELS); // tab list, titles are the leaderboard keys
@@ -49,11 +52,13 @@ for (int i = 0; i < 3; i++) if (sortBtn[i].clicked(e)) { mode = modes[i]; applyS
 }
 void update(float) override {} // nothing moves on this screen
 void draw(sf::RenderWindow& w) override {
-drawTopBar(w, app, "Leaderboard", "");
-for (int i = 0; i < nLevels; i++) drawButton(w, tabBtn[i], i == sel);
+drawBackdrop(w, app, BD_GRID);
+Kit::head(w, app, "Leaderboard", &backBtn);
+Kit::panel(w, 40.f, PANEL_TOP, 840.f, 500.f);
+for (int i = 0; i < nLevels; i++) { tabBtn[i].selected = i == sel; tabBtn[i].draw(w); } // active tab has the pink underline
+Kit::rule(w, TABLE_X, TAB_Y + 38.f, TABLE_R - TABLE_X, Theme::PanelBorder); // line under the tab row
 drawTable(w);
 drawPanel(w);
-drawButton(w, backBtn, false);
 }
 private:
 App& app;
@@ -64,7 +69,7 @@ SortMode mode = SORT_RANK; long long cmpCount = -1; // -1 = no sort run yet, so 
 void layoutTabs() { // tabs share the table width, at most 180 px each
 float gap = 8.f, wdt = 180.f;
 if (nLevels > 0) { float fit = (TABLE_R - TABLE_X - (float)(nLevels - 1) * gap) / (float)nLevels; if (fit < wdt) wdt = fit; }
-for (int i = 0; i < nLevels; i++) tabBtn[i].init(app.font, displayName(entries[i].title), TABLE_X + (float)i * (wdt + gap), 76.f, wdt, 36.f);
+for (int i = 0; i < nLevels; i++) { Kit::style(tabBtn[i], app.displaySemi, displayName(entries[i].title), TABLE_X + (float)i * (wdt + gap), TAB_Y, wdt, 38.f, BS_TAB, 20); }
 }
 void reload() { // top 10 of the selected level, best first
 nRows = 0;
@@ -91,45 +96,42 @@ if (mode == SORT_SCORE) cmpCount = mergeSort(shown, nRows, byScore);
 else if (mode == SORT_TIME) cmpCount = mergeSort(shown, nRows, byTime);
 else cmpCount = mergeSort(shown, nRows, byAlerts);
 }
-void drawButton(sf::RenderWindow& w, Button& b, bool selected) { bool h = b.hot; if (selected) b.hot = true; b.draw(w); b.hot = h; } // selected = drawn in the hover colour
-void drawRight(sf::RenderWindow& w, const std::string& s, float rightX, float y, unsigned size, sf::Color c) { // text whose right edge sits at rightX
-sf::Text t(s, app.font, size); t.setFillColor(c);
-sf::FloatRect b = t.getLocalBounds(); t.setPosition(rightX - (b.left + b.width), y); w.draw(t);
-}
 void drawTable(sf::RenderWindow& w) {
 // column layout: Rank and the numbers right-aligned, Player and Date left-aligned
-drawRight(w, "Rank", 120.f, HEAD_Y, Theme::SIZE_SMALL, Theme::TextDim);
-drawText(w, app.font, "Player", 150.f, HEAD_Y, Theme::SIZE_SMALL, Theme::TextDim);
-drawRight(w, "Score", 500.f, HEAD_Y, Theme::SIZE_SMALL, Theme::TextDim);
-drawRight(w, "Ticks", 600.f, HEAD_Y, Theme::SIZE_SMALL, Theme::TextDim);
-drawRight(w, "Alerts", 700.f, HEAD_Y, Theme::SIZE_SMALL, Theme::TextDim);
-drawText(w, app.font, "Date", 740.f, HEAD_Y, Theme::SIZE_SMALL, Theme::TextDim);
-sf::RectangleShape rule(sf::Vector2f(TABLE_R - TABLE_X, 1.f)); rule.setPosition(TABLE_X, ROWS_Y - 6.f); rule.setFillColor(Theme::BoxOutline); w.draw(rule); // header rule
-if (nRows == 0) { drawText(w, app.font, "No runs yet on this level.", TABLE_X, ROWS_Y + 8.f, Theme::SIZE_BODY, Theme::TextDim); return; }
+const unsigned hs = Theme::SIZE_SMALL - 1;
+Kit::put(w, app.mono, "RANK", 130.f, HEAD_Y, hs, Theme::Label, Kit::A_RIGHT);
+Kit::put(w, app.mono, "PLAYER", 160.f, HEAD_Y, hs, Theme::Label);
+Kit::put(w, app.mono, "SCORE", 480.f, HEAD_Y, hs, Theme::Label, Kit::A_RIGHT);
+Kit::put(w, app.mono, "TICKS", 590.f, HEAD_Y, hs, Theme::Label, Kit::A_RIGHT);
+Kit::put(w, app.mono, "ALERTS", 700.f, HEAD_Y, hs, Theme::Label, Kit::A_RIGHT);
+Kit::put(w, app.mono, "DATE", 740.f, HEAD_Y, hs, Theme::Label);
+Kit::rule(w, TABLE_X, ROWS_Y - 2.f, TABLE_R - TABLE_X, Theme::PanelBorder); // header rule
+if (nRows == 0) { Kit::put(w, app.mono, "NO RUNS YET ON THIS LEVEL.", TABLE_X, ROWS_Y + 24.f, Theme::SIZE_SMALL, Theme::TextDim); return; }
 for (int i = 0; i < nRows; i++) {
-float y = ROWS_Y + (float)i * ROW_H; const ScoreRec& r = shown[i].rec;
-if (r.player == app.user.name) { // the player's own row
-sf::RectangleShape bg(sf::Vector2f(TABLE_R - TABLE_X, ROW_H)); bg.setPosition(TABLE_X, y); bg.setFillColor(Theme::Panel); w.draw(bg);
-sf::RectangleShape bar(sf::Vector2f(3.f, ROW_H)); bar.setPosition(TABLE_X, y); bar.setFillColor(Theme::StartOutline); w.draw(bar); // 3px marker at the left edge
-}
-float ty = y + 8.f; // text baseline inside the row
-drawRight(w, std::to_string(shown[i].rank), 120.f, ty, Theme::SIZE_BODY, Theme::Text);
-drawText(w, app.font, r.player, 150.f, ty, Theme::SIZE_BODY, Theme::Text);
-drawRight(w, std::to_string(r.score), 500.f, ty, Theme::SIZE_BODY, Theme::Text);
-drawRight(w, std::to_string(r.ticks), 600.f, ty, Theme::SIZE_BODY, Theme::Text);
-drawRight(w, std::to_string(r.alerts), 700.f, ty, Theme::SIZE_BODY, Theme::Text);
-drawText(w, app.font, dateOf(r.stamp), 740.f, ty, Theme::SIZE_BODY, Theme::Text);
+float y = ROWS_Y + (float)i * ROW_H, cy = y + ROW_H / 2.f + 1.f; const ScoreRec& r = shown[i].rec;
+bool mine = r.player == app.user.name; sf::Color col = Theme::Text; if (mine) col = Theme::Cyan; // the player's own row
+if (mine) { Kit::rect(w, TABLE_X, y + 1.f, TABLE_R - TABLE_X, ROW_H - 1.f, Kit::RowTint); Kit::rect(w, TABLE_X, y + 1.f, 3.f, ROW_H - 1.f, Theme::Accent); } // pink tint with a 3px marker at the left edge
+Kit::put(w, app.mono, std::to_string(shown[i].rank), 130.f, cy, 16, col, Kit::A_RIGHT);
+Kit::put(w, app.font, r.player, 160.f, cy, Theme::SIZE_BODY, col);
+Kit::put(w, app.mono, std::to_string(r.score), 480.f, cy, 16, col, Kit::A_RIGHT);
+Kit::put(w, app.mono, std::to_string(r.ticks), 590.f, cy, 16, col, Kit::A_RIGHT);
+Kit::put(w, app.mono, std::to_string(r.alerts), 700.f, cy, 16, col, Kit::A_RIGHT);
+Kit::put(w, app.mono, dateOf(r.stamp), 740.f, cy, 15, col);
+Kit::rule(w, TABLE_X, y + ROW_H, TABLE_R - TABLE_X, Kit::Divider); // thin purple divider under each row
 }
 }
 void drawPanel(sf::RenderWindow& w) {
-float x = (float)Theme::PANEL_X;
-for (int i = 0; i < 3; i++) { bool on = (i == 0 && mode == SORT_SCORE) || (i == 1 && mode == SORT_TIME) || (i == 2 && mode == SORT_ALERTS); drawButton(w, sortBtn[i], on); }
-if (cmpCount < 0) drawText(w, app.font, "Leaderboard order, by score.", x, 228.f, Theme::SIZE_BODY, Theme::TextDim);
+float x = (float)Theme::PANEL_X + 16.f, iw = (float)Theme::PANEL_W - 32.f;
+Kit::panel(w, (float)Theme::PANEL_X, PANEL_TOP, (float)Theme::PANEL_W, 292.f);
+Kit::heading(w, app, x, PANEL_TOP + 14.f, iw, "Sort the table");
+for (int i = 0; i < 3; i++) { sortBtn[i].selected = (i == 0 && mode == SORT_SCORE) || (i == 1 && mode == SORT_TIME) || (i == 2 && mode == SORT_ALERTS); sortBtn[i].draw(w); } // chosen sort has the pink outline
+if (cmpCount < 0) Kit::put(w, app.mono, "LEADERBOARD ORDER, BY SCORE.", x, PANEL_TOP + 220.f, Theme::SIZE_SMALL - 1, Theme::TextDim);
 else {
-std::string word = "comparisons"; if (cmpCount == 1) word = "comparison"; // singular for one
-drawText(w, app.font, "Merge sort: " + std::to_string(cmpCount) + " " + word, x, 228.f, Theme::SIZE_BODY, Theme::TextDim);
+std::string word = "COMPARISONS"; if (cmpCount == 1) word = "COMPARISON"; // singular for one
+Kit::put(w, app.mono, "MERGE SORT", x, PANEL_TOP + 220.f, Theme::SIZE_SMALL - 1, Theme::Label);
+Kit::put(w, app.monoMed, std::to_string(cmpCount) + " " + word, x + iw, PANEL_TOP + 220.f, Theme::SIZE_SMALL, Theme::Cyan, Kit::A_RIGHT);
 }
-drawText(w, app.font, "Rank is the place by score.", x, 256.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::put(w, app.mono, "RANK IS THE PLACE BY SCORE.", x, PANEL_TOP + 250.f, Theme::SIZE_SMALL - 1, Theme::TextDim);
 }
 };
 

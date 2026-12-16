@@ -3,6 +3,7 @@
 #include "ui/Renderer.h"
 #include "ui/Widgets.h"
 #include "ui/Theme.h"
+#include "ui/ScreenKit.h"
 #include "systems/SortBench.h"
 #include "core/Bench.h"
 #include <string>
@@ -14,31 +15,29 @@ const int BN_RINGS = 3;               // planner ring sizes
 const int BN_SIZE[BN_SIZES] = { 100, 500, 2000, 5000 }; // array sizes, same as the guide
 const int BN_ROOMS[BN_RINGS] = { 10, 30, 60 };           // rooms in the planner rings
 const int BN_REPS = 20;               // planner calls averaged per ring
-const float BN_TX = 40.f;             // table left edge
-const float BN_CLASS_X = 130.f;       // complexity class column
+const float BN_TX = 56.f;             // table left edge
+const float BN_CLASS_X = 142.f;       // complexity class column
 const float BN_GROUP_X = 250.f;       // first size group
-const float BN_GROUP_W = 162.f;       // width of one size group
-const float BN_ROW_H = 32.f;          // table row height
-const float BN_ROWS_Y = 136.f;        // first table row
-const float BN_BAR_X = 130.f;         // chart bars start here
-const float BN_BAR_MAX = 560.f;       // longest bar
-const float BN_BAR_Y = 404.f;         // first chart row
-const float BN_BAR_ROW = 40.f;        // chart row height
+const float BN_GROUP_W = 154.f;       // width of one size group
+const float BN_ROW_H = 28.f;          // table row height
+const float BN_ROWS_Y = 134.f;        // first table row
+const float BN_INNER_W = 808.f;       // width of the content inside the left panels
+const float BN_BAR_X = 176.f;         // chart bars start here
+const float BN_BAR_MAX = 520.f;       // longest bar
+const float BN_BAR_Y = 388.f;         // first chart row
+const float BN_BAR_ROW = 50.f;        // chart row height
+const float BN_BAR_H = 26.f;          // bar thickness
 
 enum BenchState { BS_PENDING, BS_ARMED, BS_DONE }; // pending = first frame shows the wait text, armed = measure on the next update
-
-static sf::Text mk(const sf::Font& f, const std::string& s, unsigned size, sf::Color c) { // text from UTF-8 so the superscript and middle dot show
-sf::Text t; t.setFont(f); t.setString(sf::String::fromUtf8(s.begin(), s.end())); t.setCharacterSize(size); t.setFillColor(c); return t;
-}
 
 class BenchScreen : public Screen {
 public:
 BenchScreen(App& a) : app(a) {
 ring = new Level(); // Level is big and non-copyable, so it lives on the heap and is reused
-chartBtn[0].init(app.font, "Comparisons", 640.f, 342.f, 120.f, 36.f);
-chartBtn[1].init(app.font, "Time", 770.f, 342.f, 130.f, 36.f);
-againBtn.init(app.font, "Run again", (float)Theme::PANEL_X, 548.f, 340.f, 40.f);
-backBtn.init(app.font, "Back", (float)Theme::PANEL_X, 596.f, 340.f, 40.f);
+Kit::style(chartBtn[0], app.displaySemi, "Comparisons", 560.f, 338.f, 160.f, 30.f, BS_TAB, 18);
+Kit::style(chartBtn[1], app.displaySemi, "Time", 724.f, 338.f, 100.f, 30.f, BS_TAB, 18);
+Kit::style(againBtn, app.displaySemi, "Run again", (float)Theme::PANEL_X + 16.f, 596.f, (float)Theme::PANEL_W - 32.f, 40.f, BS_PRIMARY, 22);
+Kit::initBack(app, backBtn);
 }
 ~BenchScreen() { delete ring; }
 void onEnter() override { state = BS_PENDING; showTime = false; } // measure on the frame after this one
@@ -55,13 +54,13 @@ if (state == BS_PENDING) { state = BS_ARMED; return; } // let one frame with the
 if (state == BS_ARMED) { measure(); state = BS_DONE; }
 }
 void draw(sf::RenderWindow& w) override {
-drawTopBar(w, app, "Benchmark", "");
+drawBackdrop(w, app, BD_GRID);
+Kit::head(w, app, "Benchmark", &backBtn);
 if (state != BS_DONE) {
-drawText(w, app.font, "Measuring...", BN_TX, 80.f, Theme::SIZE_BODY, Theme::TextDim);
-drawText(w, app.font, "This takes a few seconds.", BN_TX, 108.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::panel(w, 40.f, 76.f, 840.f, 120.f);
+Kit::put(w, app.display, "MEASURING...", 64.f, 118.f, 32, Theme::Text);
+Kit::put(w, app.mono, "THIS TAKES A FEW SECONDS.", 64.f, 158.f, Theme::SIZE_SMALL, Theme::TextDim);
 } else { drawTable(w); drawChart(w); drawPlanner(w); }
-drawButton(w, backBtn, false);
-if (state == BS_DONE) drawButton(w, againBtn, false);
 }
 private:
 App& app; Level* ring; BenchState state = BS_PENDING; bool showTime = false;
@@ -73,15 +72,6 @@ nAlgos = 0;
 for (int i = 0; i < BN_SIZES; i++) { int got = runSortBench(BN_SIZE[i], res[i]); if (i == 0) nAlgos = got; }
 if (nAlgos > BN_ALGOS) nAlgos = BN_ALGOS;
 for (int i = 0; i < BN_RINGS; i++) { makeRingLevel(*ring, BN_ROOMS[i]); planMs[i] = timePlanner(*ring, BN_REPS); } // same Level object each time
-}
-void drawButton(sf::RenderWindow& w, Button& b, bool selected) { bool h = b.hot; if (selected) b.hot = true; b.draw(w); b.hot = h; } // selected = drawn in the hover colour
-const sf::Font& pick(bool useBold) const { if (useBold) return app.bold; else return app.font; } // regular or semibold
-void drawRight(sf::RenderWindow& w, const std::string& s, float rightX, float y, unsigned size, sf::Color c, bool useBold) { // text whose right edge sits at rightX
-sf::Text t = mk(pick(useBold), s, size, c);
-sf::FloatRect b = t.getLocalBounds(); t.setPosition(rightX - (b.left + b.width), y); w.draw(t);
-}
-void drawLeft(sf::RenderWindow& w, const std::string& s, float x, float y, unsigned size, sf::Color c, bool useBold) { // UTF-8 text at x
-sf::Text t = mk(pick(useBold), s, size, c); t.setPosition(x, y); w.draw(t);
 }
 static std::string commas(long long v) { // 12497500 -> 12,497,500
 std::string s = std::to_string(v), out;
@@ -101,61 +91,71 @@ if (name == "Quick") return "O(n log n) avg";
 return "O(n\xC2\xB2)"; // bubble, insertion, selection
 }
 void drawTable(sf::RenderWindow& w) {
-drawLeft(w, "Algorithm", BN_TX, 104.f, Theme::SIZE_SMALL, Theme::TextDim, false);
-drawLeft(w, "Growth", BN_CLASS_X, 104.f, Theme::SIZE_SMALL, Theme::TextDim, false);
+Kit::panel(w, 40.f, 72.f, 840.f, 246.f);
+const unsigned hs = Theme::SIZE_SMALL - 2;
+Kit::put(w, app.mono, "ALGORITHM", BN_TX, 116.f, hs, Theme::Label);
+Kit::put(w, app.mono, "GROWTH", BN_CLASS_X, 116.f, hs, Theme::Label);
 for (int g = 0; g < BN_SIZES; g++) {
 float gx = BN_GROUP_X + (float)g * BN_GROUP_W;
-drawLeft(w, "n = " + std::to_string(BN_SIZE[g]), gx + 12.f, 76.f, Theme::SIZE_BODY, Theme::Text, true);
-drawRight(w, "Comparisons", gx + 98.f, 104.f, Theme::SIZE_SMALL, Theme::TextDim, false);
-drawRight(w, "ms", gx + 154.f, 104.f, Theme::SIZE_SMALL, Theme::TextDim, false);
+Kit::put(w, app.displaySemi, "N = " + std::to_string(BN_SIZE[g]), gx + 6.f, 92.f, 20, Theme::Text);
+Kit::put(w, app.mono, "COMPARES", gx + 90.f, 116.f, hs, Theme::Label, Kit::A_RIGHT);
+Kit::put(w, app.mono, "MS", gx + 150.f, 116.f, hs, Theme::Label, Kit::A_RIGHT);
 }
-sf::RectangleShape rule(sf::Vector2f(860.f, 1.f)); rule.setPosition(BN_TX, BN_ROWS_Y - 6.f); rule.setFillColor(Theme::BoxOutline); w.draw(rule); // header rule
+Kit::rule(w, BN_TX, BN_ROWS_Y - 3.f, BN_INNER_W, Theme::PanelBorder); // header rule
 for (int a = 0; a < nAlgos; a++) {
-float y = BN_ROWS_Y + (float)a * BN_ROW_H; std::string nm = res[0][a].name;
-drawLeft(w, nm, BN_TX, y + 4.f, Theme::SIZE_BODY, Theme::Text, false);
-drawLeft(w, classOf(nm), BN_CLASS_X, y + 6.f, Theme::SIZE_SMALL, Theme::TextDim, false);
+float y = BN_ROWS_Y + (float)a * BN_ROW_H, cy = y + BN_ROW_H / 2.f; std::string nm = res[0][a].name;
+Kit::put(w, app.displaySemi, upperCase(nm), BN_TX, cy, 20, Theme::Text);
+Kit::put(w, app.mono, classOf(nm), BN_CLASS_X, cy, 12, Theme::TextDim);
 for (int g = 0; g < BN_SIZES; g++) {
 float gx = BN_GROUP_X + (float)g * BN_GROUP_W;
-drawRight(w, commas(res[g][a].comparisons), gx + 98.f, y + 5.f, 16, Theme::Text, false);
-drawRight(w, msText(res[g][a].ms), gx + 154.f, y + 5.f, 16, Theme::Text, false);
+Kit::put(w, app.mono, commas(res[g][a].comparisons), gx + 90.f, cy, 13, Theme::Text, Kit::A_RIGHT);
+Kit::put(w, app.mono, msText(res[g][a].ms), gx + 150.f, cy, 13, Theme::Text, Kit::A_RIGHT);
 }
+Kit::rule(w, BN_TX, y + BN_ROW_H, BN_INNER_W, Kit::Divider); // thin purple divider under each row
 }
-drawLeft(w, "Every size sorts the same pseudo-random numbers; quick sort is O(n\xC2\xB2) only in its worst case.", BN_TX, BN_ROWS_Y + (float)nAlgos * BN_ROW_H + 6.f, Theme::SIZE_SMALL, Theme::TextDim, false);
+Kit::put(w, app.font, "Every size sorts the same pseudo-random numbers; quick sort is O(n\xC2\xB2) only in its worst case.", BN_TX, BN_ROWS_Y + (float)nAlgos * BN_ROW_H + 18.f, Theme::SIZE_SMALL, Theme::TextDim);
 }
 void drawChart(sf::RenderWindow& w) {
+Kit::panel(w, 40.f, 330.f, 840.f, 320.f);
 std::string head = "Comparisons at n = 5000"; if (showTime) head = "Time at n = 5000";
-drawLeft(w, head, BN_TX, 346.f, Theme::SIZE_TITLE - 2, Theme::Text, true);
-drawButton(w, chartBtn[0], !showTime); drawButton(w, chartBtn[1], showTime);
+Kit::put(w, app.mono, upperCase(head), BN_TX, 352.f, Theme::SIZE_SMALL - 1, Theme::Label);
+Kit::rule(w, BN_TX, 368.f, BN_INNER_W, Theme::PanelBorder);
+chartBtn[0].selected = !showTime; chartBtn[1].selected = showTime; chartBtn[0].draw(w); chartBtn[1].draw(w); // tabs sit on the rule
 int g = BN_SIZES - 1; double top = 0.0; // g = the n = 5000 results
 for (int a = 0; a < nAlgos; a++) { double v = res[g][a].ms; if (!showTime) v = (double)res[g][a].comparisons; if (v > top) top = v; }
+float gridBottom = BN_BAR_Y + (float)(nAlgos - 1) * BN_BAR_ROW + BN_BAR_H + 10.f;
+for (int k = 0; k <= 4; k++) { float gx = BN_BAR_X + (float)k * BN_BAR_MAX / 4.f; Kit::rect(w, gx, BN_BAR_Y - 8.f, 1.f, gridBottom - BN_BAR_Y + 8.f, Theme::Grid); } // faint quarter lines
 for (int a = 0; a < nAlgos; a++) {
 double v = res[g][a].ms; std::string label;
 if (showTime) label = msText(v) + " ms";
 else { v = (double)res[g][a].comparisons; label = commas(res[g][a].comparisons); }
 float len = 0.f; if (top > 0.0) len = (float)(v / top) * BN_BAR_MAX;
-if (len < 2.f) len = 2.f; // a bar that rounds to nothing still shows
+if (len < 3.f) len = 3.f; // a bar that rounds to nothing still shows
 float y = BN_BAR_Y + (float)a * BN_BAR_ROW;
-drawLeft(w, res[g][a].name, BN_TX, y + 2.f, Theme::SIZE_BODY, Theme::Text, false);
-sf::RectangleShape bar(sf::Vector2f(len, 24.f)); bar.setPosition(BN_BAR_X, y); bar.setFillColor(Theme::Door); w.draw(bar);
-drawLeft(w, label, BN_BAR_X + len + 10.f, y + 2.f, Theme::SIZE_BODY, Theme::Text, false);
+Kit::put(w, app.displaySemi, upperCase(res[g][a].name), BN_TX, y + BN_BAR_H / 2.f, 20, Theme::Text);
+Kit::rect(w, BN_BAR_X, y, len, BN_BAR_H, Kit::BarFill); // purple bar
+Kit::put(w, app.monoMed, label, BN_BAR_X + len + 10.f, y + BN_BAR_H / 2.f, 15, Theme::Text);
 }
 }
 void drawPlanner(sf::RenderWindow& w) {
-float x = (float)Theme::PANEL_X, r = x + (float)Theme::PANEL_W;
-drawLeft(w, "Planner timings", x, 70.f, Theme::SIZE_TITLE - 2, Theme::Text, true);
-drawLeft(w, "Average of " + std::to_string(BN_REPS) + " plans per ring.", x, 104.f, Theme::SIZE_SMALL, Theme::TextDim, false);
+float x = (float)Theme::PANEL_X + 16.f, iw = (float)Theme::PANEL_W - 32.f, r = x + iw;
+Kit::panel(w, (float)Theme::PANEL_X, 72.f, (float)Theme::PANEL_W, 578.f);
+Kit::heading(w, app, x, 86.f, iw, "Planner timings");
+Kit::put(w, app.font, "Average of " + std::to_string(BN_REPS) + " plans per ring.", x, 132.f, Theme::SIZE_SMALL, Theme::TextDim);
 for (int i = 0; i < BN_RINGS; i++) {
-float y = 142.f + (float)i * 36.f;
-drawLeft(w, std::to_string(BN_ROOMS[i]) + " rooms", x, y, Theme::SIZE_BODY, Theme::Text, false);
-drawRight(w, msText(planMs[i]) + " ms per call", r, y, Theme::SIZE_BODY, Theme::Text, false);
+float cy = 168.f + (float)i * 38.f;
+Kit::put(w, app.mono, std::to_string(BN_ROOMS[i]) + " ROOMS", x, cy, 14, Theme::Text);
+Kit::put(w, app.monoMed, msText(planMs[i]) + " MS", r, cy, 15, Theme::Cyan, Kit::A_RIGHT);
+Kit::rule(w, x, cy + 19.f, iw, Kit::Divider);
 }
-sf::RectangleShape rule(sf::Vector2f((float)Theme::PANEL_W, 1.f)); rule.setPosition(x, 262.f); rule.setFillColor(Theme::BoxOutline); w.draw(rule);
-drawLeft(w, "Growth", x, 276.f, Theme::SIZE_SMALL, Theme::TextDim, false);
-drawLeft(w, "O(R\xC2\xB7T\xC2\xB7log(R\xC2\xB7T))", x, 298.f, Theme::SIZE_BODY, Theme::Text, true);
-drawLeft(w, "for R rooms over T ticks", x, 326.f, Theme::SIZE_BODY, Theme::Text, false);
-drawLeft(w, "Each room and tick is a state, and every state costs", x, 362.f, Theme::SIZE_SMALL, Theme::TextDim, false);
-drawLeft(w, "one heap operation of O(log) time. Keys and door", x, 382.f, Theme::SIZE_SMALL, Theme::TextDim, false);
-drawLeft(w, "counts only add constant factors.", x, 402.f, Theme::SIZE_SMALL, Theme::TextDim, false);
+Kit::heading(w, app, x, 296.f, iw, "Growth");
+Kit::put(w, app.monoMed, "O(R\xC2\xB7T\xC2\xB7log(R\xC2\xB7T))", x, 346.f, 17, Theme::Text);
+Kit::put(w, app.font, "for R rooms over T ticks", x, 376.f, Theme::SIZE_BODY, Theme::Text);
+Kit::put(w, app.font, "Each room and tick is a state, and every", x, 416.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::put(w, app.font, "state costs one heap operation of O(log)", x, 436.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::put(w, app.font, "time. Keys and door counts only add", x, 456.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::put(w, app.font, "constant factors.", x, 476.f, Theme::SIZE_SMALL, Theme::TextDim);
+againBtn.draw(w);
 }
 };
 

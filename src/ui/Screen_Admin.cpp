@@ -3,6 +3,7 @@
 #include "ui/Renderer.h"
 #include "ui/Widgets.h"
 #include "ui/Theme.h"
+#include "ui/ScreenKit.h"
 #include "ds/Sorting.h"
 #include "core/Level.h"
 #include <string>
@@ -12,11 +13,12 @@ static const int ADM_PAGE = 10;             // user rows per page
 static const int ADM_MAX_LEVELS = 32;       // most index entries kept when the index is rewritten
 static const int ADM_SHOW_LEVELS = 6;       // level rows drawn on screen
 static const float ADM_CONFIRM_TIME = 3.f;  // seconds a Confirm button stays armed
-static const float ADM_X = 40.f;            // left edge of the tables
-static const float ADM_ROW_Y = 132.f;       // first user row
+static const float ADM_X = 56.f;            // left edge of the table content
+static const float ADM_W = 808.f;           // width of the table content
+static const float ADM_ROW_Y = 128.f;       // first user row
 static const float ADM_ROW_H = 26.f;        // user row height
-static const float ADM_LVL_Y = 548.f;       // first level row
-static const float ADM_LVL_H = 28.f;        // level row height
+static const float ADM_LVL_Y = 538.f;       // first level row
+static const float ADM_LVL_H = 26.f;        // level row height
 static const char* ADM_INDEX = "data/levels/index.txt"; // level index, relative to the project root
 
 enum PendKind { PEND_NONE, PEND_USER, PEND_BOARD }; // which destructive button is armed
@@ -27,33 +29,28 @@ if (r == ROLE_CHIEF) return "Security Chief";
 return "Mastermind";
 }
 
-static void setLabel(Button& b, const std::string& s) { // small label centred in its button
-b.label.setString(s); b.label.setCharacterSize(Theme::SIZE_SMALL);
-sf::FloatRect lb = b.label.getLocalBounds(); sf::Vector2f p = b.box.getPosition(); sf::Vector2f sz = b.box.getSize();
-b.label.setPosition(p.x + (sz.x - lb.width) / 2.f - lb.left, p.y + (sz.y - (float)Theme::SIZE_SMALL) / 2.f - 2.f); // optical centre
-}
+static void setLabel(Button& b, const std::string& s) { b.setText(s); } // the button draws it upper case, centred, in the display font
 
 class AdminScreen : public Screen {
 public:
 AdminScreen(App& a) : app(a) {
 probe = new Level(); // scratch level used to check a file before it is added
-float x = ADM_X;
+float x = ADM_X; const sf::Font& f = app.displaySemi;
 for (int i = 0; i < ADM_PAGE; i++) {
-float y = ADM_ROW_Y + (float)i * ADM_ROW_H + 1.f;
-roleBtn[i].init(app.font, "", x + 470.f, y, 120.f, ADM_ROW_H - 2.f);
-banBtn[i].init(app.font, "", x + 598.f, y, 80.f, ADM_ROW_H - 2.f);
-delBtn[i].init(app.font, "", x + 686.f, y, 80.f, ADM_ROW_H - 2.f);
+float y = ADM_ROW_Y + (float)i * ADM_ROW_H + 2.f;
+Kit::style(roleBtn[i], f, "", x + 470.f, y, 120.f, ADM_ROW_H - 4.f, BS_SECONDARY, 15);
+Kit::style(banBtn[i], f, "", x + 598.f, y, 80.f, ADM_ROW_H - 4.f, BS_SECONDARY, 15);
+Kit::style(delBtn[i], f, "", x + 686.f, y, 80.f, ADM_ROW_H - 4.f, BS_SECONDARY, 15);
 }
-prevBtn.init(app.font, "Previous", x, 396.f, 90.f, 26.f); nextBtn.init(app.font, "Next", x + 98.f, 396.f, 70.f, 26.f);
-setLabel(prevBtn, "Previous"); setLabel(nextBtn, "Next");
-fileBox.init(app.font, x + 130.f, 484.f, 320.f); fileBox.maxLen = 40;
-addBtn.init(app.font, "Add", x + 460.f, 484.f, 80.f, 36.f);
+Kit::style(prevBtn, f, "Previous", x, 392.f, 96.f, 26.f, BS_SECONDARY, 15); Kit::style(nextBtn, f, "Next", x + 104.f, 392.f, 76.f, 26.f, BS_SECONDARY, 15);
+fileBox.init(app.mono, x + 150.f, 474.f, 320.f); fileBox.maxLen = 40; fileBox.text.setCharacterSize(15);
+Kit::style(addBtn, f, "Add", x + 480.f, 474.f, 96.f, 36.f, BS_PRIMARY, 22); // the one pink action
 for (int i = 0; i < ADM_SHOW_LEVELS; i++) {
-float y = ADM_LVL_Y + (float)i * ADM_LVL_H + 1.f;
-rmBtn[i].init(app.font, "", x + 470.f, y, 90.f, ADM_LVL_H - 2.f);
-resetBtn[i].init(app.font, "", x + 568.f, y, 170.f, ADM_LVL_H - 2.f);
+float y = ADM_LVL_Y + (float)i * ADM_LVL_H + 2.f;
+Kit::style(rmBtn[i], f, "", x + 470.f, y, 90.f, ADM_LVL_H - 4.f, BS_SECONDARY, 15);
+Kit::style(resetBtn[i], f, "", x + 568.f, y, 170.f, ADM_LVL_H - 4.f, BS_SECONDARY, 15);
 }
-backBtn.init(app.font, "Back", (float)Theme::PANEL_X, 596.f, 340.f, 40.f);
+Kit::initBack(app, backBtn);
 }
 ~AdminScreen() { delete probe; }
 void onEnter() override {
@@ -85,9 +82,9 @@ void update(float dt) override {
 if (pend != PEND_NONE) { pendLeft -= dt; if (pendLeft <= 0.f) { cancelPend(); syncRows(); } } // Confirm runs out after 3 seconds
 }
 void draw(sf::RenderWindow& w) override {
-drawTopBar(w, app, "Admin", "");
+drawBackdrop(w, app, BD_GRID);
+Kit::head(w, app, "Admin", &backBtn);
 drawUsers(w); drawLevels(w); drawStats(w);
-backBtn.draw(w);
 }
 private:
 App& app; Level* probe; // probe is only used by addLevel
@@ -117,14 +114,16 @@ bool self = users[k].name == app.user.name;
 setLabel(roleBtn[i], "Change role"); roleBtn[i].enabled = !self;
 if (users[k].banned) setLabel(banBtn[i], "Unban"); else setLabel(banBtn[i], "Ban");
 banBtn[i].enabled = !self;
-if (isArmed(PEND_USER, users[k].name)) setLabel(delBtn[i], "Confirm"); else setLabel(delBtn[i], "Delete");
+delBtn[i].selected = isArmed(PEND_USER, users[k].name); // an armed button gets the pink outline
+if (delBtn[i].selected) setLabel(delBtn[i], "Confirm"); else setLabel(delBtn[i], "Delete");
 delBtn[i].enabled = !self;
 }
 }
 for (int i = 0; i < ADM_SHOW_LEVELS; i++) {
 if (i < nLevels) {
 setLabel(rmBtn[i], "Remove"); rmBtn[i].enabled = nLevels > 1; // the last level stays
-if (isArmed(PEND_BOARD, entries[i].title)) setLabel(resetBtn[i], "Confirm"); else setLabel(resetBtn[i], "Reset leaderboard");
+resetBtn[i].selected = isArmed(PEND_BOARD, entries[i].title);
+if (resetBtn[i].selected) setLabel(resetBtn[i], "Confirm"); else setLabel(resetBtn[i], "Reset leaderboard");
 }
 }
 }
@@ -184,61 +183,70 @@ std::string title = entries[i].title; cancelPend(); app.board.reset(title);
 say(levelMsg, levelErr, "Leaderboard of " + displayName(title) + " was reset.", false); syncRows();
 }
 void drawUsers(sf::RenderWindow& w) {
-drawText(w, app.bold, "Users", ADM_X, 70.f, Theme::SIZE_TITLE, Theme::Text);
-drawText(w, app.font, "Name", ADM_X + 4.f, 106.f, Theme::SIZE_SMALL, Theme::TextDim);
-drawText(w, app.font, "Role", ADM_X + 230.f, 106.f, Theme::SIZE_SMALL, Theme::TextDim);
-drawText(w, app.font, "Status", ADM_X + 370.f, 106.f, Theme::SIZE_SMALL, Theme::TextDim);
-sf::RectangleShape rule(sf::Vector2f(780.f, 1.f)); rule.setPosition(ADM_X, ADM_ROW_Y - 3.f); rule.setFillColor(Theme::BoxOutline); w.draw(rule);
+Kit::panel(w, 40.f, 72.f, 840.f, 352.f);
+Kit::heading(w, app, ADM_X, 82.f, ADM_W, "Users");
+const unsigned hs = Theme::SIZE_SMALL - 2;
+Kit::put(w, app.mono, "NAME", ADM_X + 12.f, 119.f, hs, Theme::Label);
+Kit::put(w, app.mono, "ROLE", ADM_X + 230.f, 119.f, hs, Theme::Label);
+Kit::put(w, app.mono, "STATUS", ADM_X + 370.f, 119.f, hs, Theme::Label);
+Kit::rule(w, ADM_X, ADM_ROW_Y - 2.f, ADM_W, Theme::PanelBorder);
 for (int i = 0; i < ADM_PAGE; i++) {
 int k = page * ADM_PAGE + i; if (k >= nUsers) break;
-float y = ADM_ROW_Y + (float)i * ADM_ROW_H; const User& u = users[k];
+float y = ADM_ROW_Y + (float)i * ADM_ROW_H, cy = y + ADM_ROW_H / 2.f; const User& u = users[k];
 if (u.name == app.user.name) { // the signed-in admin's own row
-sf::RectangleShape bg(sf::Vector2f(780.f, ADM_ROW_H)); bg.setPosition(ADM_X, y); bg.setFillColor(Theme::Panel); w.draw(bg);
-sf::RectangleShape bar(sf::Vector2f(3.f, ADM_ROW_H)); bar.setPosition(ADM_X, y); bar.setFillColor(Theme::StartOutline); w.draw(bar);
+Kit::rect(w, ADM_X, y, ADM_W, ADM_ROW_H, Kit::RowTint); Kit::rect(w, ADM_X, y, 3.f, ADM_ROW_H, Theme::Accent);
 }
 sf::Color nameCol = Theme::Text; if (u.banned) nameCol = Theme::TextDim; // banned users are greyed
-drawText(w, app.font, u.name, ADM_X + 4.f, y + 3.f, Theme::SIZE_BODY, nameCol);
-drawText(w, app.font, roleName(u.role), ADM_X + 230.f, y + 3.f, Theme::SIZE_BODY, nameCol);
-if (u.banned) drawText(w, app.font, "Banned", ADM_X + 370.f, y + 3.f, Theme::SIZE_BODY, Theme::Guard);
-else drawText(w, app.font, "Active", ADM_X + 370.f, y + 3.f, Theme::SIZE_BODY, Theme::Text);
+Kit::put(w, app.mono, u.name, ADM_X + 12.f, cy, 15, nameCol);
+Kit::put(w, app.mono, upperCase(roleName(u.role)), ADM_X + 230.f, cy, 14, nameCol);
+if (u.banned) Kit::put(w, app.mono, "BANNED", ADM_X + 370.f, cy, 14, Theme::Guard);
+else Kit::put(w, app.mono, "ACTIVE", ADM_X + 370.f, cy, 14, Theme::Cyan);
 roleBtn[i].draw(w); banBtn[i].draw(w); delBtn[i].draw(w);
+Kit::rule(w, ADM_X, y + ADM_ROW_H, ADM_W, Kit::Divider); // thin purple divider under each row
 }
 if (nUsers > ADM_PAGE) { // paging only when there is more than one page
 prevBtn.enabled = page > 0; nextBtn.enabled = (page + 1) * ADM_PAGE < nUsers;
 prevBtn.draw(w); nextBtn.draw(w);
 int pages = (nUsers + ADM_PAGE - 1) / ADM_PAGE;
-drawText(w, app.font, "Page " + std::to_string(page + 1) + " of " + std::to_string(pages), ADM_X + 180.f, 398.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::put(w, app.mono, "PAGE " + std::to_string(page + 1) + " OF " + std::to_string(pages), ADM_X + 196.f, 405.f, Theme::SIZE_SMALL - 1, Theme::Label);
 }
-if (nUsers > ADM_PAGE) drawMsg(w, userMsg, userErr, ADM_X + 330.f, 396.f); // beside the paging row
-else drawMsg(w, userMsg, userErr, ADM_X, 396.f);
+if (nUsers > ADM_PAGE) drawMsg(w, userMsg, userErr, ADM_X + 340.f, 405.f); // beside the paging row
+else drawMsg(w, userMsg, userErr, ADM_X, 405.f);
 }
-void drawMsg(sf::RenderWindow& w, const std::string& s, bool err, float x, float y) { // one status line, red for errors
+void drawMsg(sf::RenderWindow& w, const std::string& s, bool err, float x, float cy) { // one status line, red for errors
 if (s.empty()) return;
-if (err) drawText(w, app.font, s, x, y, Theme::SIZE_BODY, Theme::Guard); else drawText(w, app.font, s, x, y, Theme::SIZE_BODY, Theme::TextDim);
+if (err) Kit::put(w, app.font, s, x, cy, Theme::SIZE_SMALL + 1, Theme::Guard); else Kit::put(w, app.font, s, x, cy, Theme::SIZE_SMALL + 1, Theme::Cyan);
 }
 void drawLevels(sf::RenderWindow& w) {
-drawText(w, app.bold, "Levels", ADM_X, 450.f, Theme::SIZE_TITLE, Theme::Text);
-drawText(w, app.font, "Add level file", ADM_X, 492.f, Theme::SIZE_BODY, Theme::TextDim);
+Kit::panel(w, 40.f, 434.f, 840.f, 266.f);
+Kit::heading(w, app, ADM_X, 444.f, ADM_W, "Levels");
+Kit::put(w, app.mono, "ADD LEVEL FILE", ADM_X, 492.f, Theme::SIZE_SMALL - 1, Theme::Label);
 fileBox.draw(w); addBtn.draw(w);
 drawMsg(w, levelMsg, levelErr, ADM_X, 524.f);
 int shown = nLevels; if (shown > ADM_SHOW_LEVELS) shown = ADM_SHOW_LEVELS;
 for (int i = 0; i < shown; i++) {
-float y = ADM_LVL_Y + (float)i * ADM_LVL_H;
-drawText(w, app.font, displayName(entries[i].title), ADM_X + 4.f, y + 4.f, Theme::SIZE_BODY, Theme::Text);
-drawText(w, app.font, entries[i].file, ADM_X + 290.f, y + 7.f, Theme::SIZE_SMALL, Theme::TextDim);
+float y = ADM_LVL_Y + (float)i * ADM_LVL_H, cy = y + ADM_LVL_H / 2.f;
+Kit::put(w, app.displaySemi, upperCase(displayName(entries[i].title)), ADM_X + 4.f, cy, 19, Theme::Text);
+Kit::put(w, app.mono, entries[i].file, ADM_X + 290.f, cy, Theme::SIZE_SMALL - 1, Theme::TextDim);
 rmBtn[i].draw(w); resetBtn[i].draw(w);
+Kit::rule(w, ADM_X, y + ADM_LVL_H, ADM_W, Kit::Divider); // thin purple divider under each row
 }
 }
 void drawStats(sf::RenderWindow& w) {
-float x = (float)Theme::PANEL_X;
-drawText(w, app.bold, "Statistics", x, 70.f, Theme::SIZE_TITLE, Theme::Text);
-drawText(w, app.font, "Users: " + std::to_string(nUsers), x, 112.f, Theme::SIZE_BODY, Theme::Text);
+float x = (float)Theme::PANEL_X + 16.f, iw = (float)Theme::PANEL_W - 32.f, r = x + iw;
+Kit::panel(w, (float)Theme::PANEL_X, 72.f, (float)Theme::PANEL_W, 628.f);
+Kit::heading(w, app, x, 86.f, iw, "Statistics");
+Kit::put(w, app.mono, "USERS", x, 134.f, Theme::SIZE_SMALL - 1, Theme::Label);
+Kit::put(w, app.monoMed, std::to_string(nUsers), r, 134.f, 18, Theme::Cyan, Kit::A_RIGHT);
+Kit::rule(w, x, 152.f, iw, Theme::PanelBorder);
 int shown = nLevels; if (shown > ADM_SHOW_LEVELS) shown = ADM_SHOW_LEVELS;
 for (int i = 0; i < shown; i++) {
-float y = 150.f + (float)i * 52.f; int best = 0; std::string bestText = "none yet";
+float y = 168.f + (float)i * 76.f; int best = 0; std::string bestText = "NONE YET";
 if (app.board.bestScore(entries[i].title, best)) bestText = std::to_string(best);
-drawText(w, app.font, displayName(entries[i].title), x, y, Theme::SIZE_BODY, Theme::Text);
-drawText(w, app.font, "Runs: " + std::to_string(app.board.runCount(entries[i].title)) + "    Best score: " + bestText, x, y + 24.f, Theme::SIZE_SMALL, Theme::TextDim);
+Kit::put(w, app.displaySemi, upperCase(displayName(entries[i].title)), x, y + 12.f, 21, Theme::Text);
+Kit::put(w, app.mono, "RUNS", x, y + 38.f, Theme::SIZE_SMALL - 1, Theme::Label); Kit::put(w, app.monoMed, std::to_string(app.board.runCount(entries[i].title)), r, y + 38.f, 15, Theme::Text, Kit::A_RIGHT);
+Kit::put(w, app.mono, "BEST SCORE", x, y + 58.f, Theme::SIZE_SMALL - 1, Theme::Label); Kit::put(w, app.monoMed, bestText, r, y + 58.f, 15, Theme::Cyan, Kit::A_RIGHT);
+Kit::rule(w, x, y + 72.f, iw, Kit::Divider);
 }
 }
 };

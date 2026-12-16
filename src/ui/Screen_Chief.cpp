@@ -3,6 +3,7 @@
 #include "ui/Screens.h"
 #include "ui/Renderer.h"
 #include "ui/Widgets.h"
+#include "ui/ScreenKit.h"
 #include "core/Level.h"
 #include <cmath>
 #include <cstdio>
@@ -10,6 +11,8 @@
 const int MAX_ENTRIES = 12; // level index entries kept (the level select shows 12)
 const int MAX_LOOP = 40; // longest loop the editor builds
 const int PER_PAGE = 6; // picker buttons per page
+const float CP_X = 920.f, CP_Y = 72.f, CP_W = 340.f, CP_H = 572.f; // framed control panel
+const float CP_IN = 16.f, CP_HALF = 150.f, CP_GAP = 8.f; // inner margin, half-width button and the gap between two
 class ChiefScreen : public Screen {
 public:
     ChiefScreen(App& a) : app(a) {
@@ -57,10 +60,11 @@ public:
     }
     void update(float dt) override { (void)dt; } // nothing here moves
     void draw(sf::RenderWindow& w) override {
-        if (ready()) { buildState(); drawMap(w, app.font, app.level, st, st, 0.f); drawOverlay(w); }
+        drawBackdrop(w, app, BD_GRID);
+        if (ready()) { buildState(); drawMap(w, app.font, app.level, st, st, 0.f, &app.mono); drawOverlay(w); }
         std::string title = "Security Chief";
         if (ready()) title += ": " + displayName(app.level.title);
-        drawTopBar(w, app, title, "");
+        Kit::head(w, app, title, &bBack);
         drawPanel(w); drawStrip(w);
     }
 private:
@@ -81,26 +85,26 @@ private:
         int first = page * per; nShown = 0;
         for (int i = first; i < nEntries && nShown < per; i++) { shownIdx[nShown] = i; nShown++; }
         layoutAll();
-        for (int i = 0; i < nShown; i++) { pick[i].setText(fit(displayName(entries[shownIdx[i]].title), 142.f)); pick[i].label.setCharacterSize(16); pick[i].label.setPosition(pick[i].box.getPosition().x + 12.f, pick[i].box.getPosition().y + 5.f); }
+        for (int i = 0; i < nShown; i++) pick[i].setText(fit(displayName(entries[shownIdx[i]].title), CP_HALF - 16.f));
     }
     void layoutAll() { // every control sits under the picker, which is only as tall as the entries it shows
-        float x = (float)Theme::PANEL_X; int rows = (nShown + 1) / 2; if (nEntries > PER_PAGE) rows = 3; if (rows < 1) rows = 1;
-        oy = (float)(rows - 3) * 32.f;
-        for (int i = 0; i < 6; i++) pick[i].init(app.font, "", x + (float)(i % 2) * 174.f, 72.f + (float)(i / 2) * 32.f, 166.f, 28.f);
-        bPrev.init(app.font, "Previous", x, 136.f, 166.f, 28.f); bNext.init(app.font, "Next", x + 174.f, 136.f, 166.f, 28.f);
-        bGuards.init(app.font, "Edit guards", x, 176.f + oy, 166.f, 34.f); bCams.init(app.font, "Edit cameras", x + 174.f, 176.f + oy, 166.f, 34.f);
-        for (int i = 0; i < MAX_GUARDS; i++) sel[i].init(app.font, "", x + (float)(i % 4) * 87.f, 220.f + oy + (float)(i / 4) * 34.f, 79.f, 30.f);
-        bClear.init(app.font, "Clear loop", x, 296.f + oy, 166.f, 34.f); bLast.init(app.font, "Remove last", x + 174.f, 296.f + oy, 166.f, 34.f);
-        bDwellDn.init(app.font, "Dwell -", x, 296.f + oy, 166.f, 34.f); bDwellUp.init(app.font, "Dwell +", x + 174.f, 296.f + oy, 166.f, 34.f);
-        bView.init(app.font, "Next view", x, 338.f + oy, 166.f, 34.f);
-        bTest.init(app.font, "Test", x, 440.f + oy, 166.f, 38.f); bTest.enabled = allOk;
-        name.init(app.font, x, 578.f, 200.f); name.maxLen = 24;
-        bSave.init(app.font, "Save", x + 208.f, 578.f, 132.f, 36.f);
-        bBack.init(app.font, "Back", x, 668.f, 166.f, 38.f);
+        float x = CP_X + CP_IN, x2 = x + CP_HALF + CP_GAP; int rows = (nShown + 1) / 2; if (nEntries > PER_PAGE) rows = 3; if (rows < 1) rows = 1;
+        oy = (float)(rows - 3) * 32.f; const sf::Font& f = app.displaySemi;
+        for (int i = 0; i < 6; i++) Kit::style(pick[i], f, "", x + (float)(i % 2) * (CP_HALF + CP_GAP), 114.f + (float)(i / 2) * 32.f, CP_HALF, 28.f, BS_SECONDARY, 17);
+        Kit::style(bPrev, f, "Previous", x, 178.f, CP_HALF, 28.f, BS_SECONDARY, 17); Kit::style(bNext, f, "Next", x2, 178.f, CP_HALF, 28.f, BS_SECONDARY, 17);
+        Kit::style(bGuards, f, "Edit guards", x, 214.f + oy, CP_HALF, 32.f, BS_TAB, 20); Kit::style(bCams, f, "Edit cameras", x2, 214.f + oy, CP_HALF, 32.f, BS_TAB, 20);
+        for (int i = 0; i < MAX_GUARDS; i++) Kit::style(sel[i], f, "", x + (float)(i % 4) * 79.f, 256.f + oy + (float)(i / 4) * 34.f, 71.f, 30.f, BS_SECONDARY, 17);
+        Kit::style(bClear, f, "Clear loop", x, 330.f + oy, CP_HALF, 32.f, BS_SECONDARY, 19); Kit::style(bLast, f, "Remove last", x2, 330.f + oy, CP_HALF, 32.f, BS_SECONDARY, 19);
+        Kit::style(bDwellDn, f, "Dwell -", x, 330.f + oy, CP_HALF, 32.f, BS_SECONDARY, 19); Kit::style(bDwellUp, f, "Dwell +", x2, 330.f + oy, CP_HALF, 32.f, BS_SECONDARY, 19);
+        Kit::style(bView, f, "Next view", x, 370.f + oy, CP_HALF, 32.f, BS_SECONDARY, 19);
+        Kit::style(bTest, f, "Test", x, 476.f + oy, CP_HALF, 38.f, BS_PRIMARY, 22); bTest.enabled = allOk; // the one pink action
+        name.init(app.mono, x, 602.f, 216.f); name.maxLen = 24; name.text.setCharacterSize(14); name.label = "File name (a-z, 0-9, _)";
+        Kit::style(bSave, f, "Save", x + 224.f, 602.f, 84.f, 36.f, BS_SECONDARY, 20);
+        Kit::initBack(app, bBack);
     }
     std::string fit(const std::string& s, float maxW) { // shorten a label with "..." until it fits the button
         std::string o = s;
-        while (o.size() > 1) { sf::Text t(o, app.font, 16); if (t.getLocalBounds().width <= maxW) break; o = o.substr(0, o.size() - 1); while (o.size() > 1 && o[o.size() - 1] == ' ') o = o.substr(0, o.size() - 1); sf::Text t2(o + "...", app.font, 16); if (t2.getLocalBounds().width <= maxW) return o + "..."; }
+        while (o.size() > 1) { sf::Text t(upperCase(o), app.displaySemi, 17); if (t.getLocalBounds().width <= maxW) break; o = o.substr(0, o.size() - 1); while (o.size() > 1 && o[o.size() - 1] == ' ') o = o.substr(0, o.size() - 1); sf::Text t2(upperCase(o + "..."), app.displaySemi, 17); if (t2.getLocalBounds().width <= maxW) return o + "..."; }
         return o;
     }
     void choose(int i) { // load another level from the index
@@ -193,7 +197,6 @@ private:
         sf::Vector2f u = d / len, nrm(-u.y, u.x), m = a + d * 0.5f;
         sf::ConvexShape t(3); t.setPoint(0, m + u * 7.f); t.setPoint(1, m - u * 5.f + nrm * 6.f); t.setPoint(2, m - u * 5.f - nrm * 6.f); t.setFillColor(c); w.draw(t);
     }
-    void drawBtn(sf::RenderWindow& w, Button& b, bool selected) { bool h = b.hot; if (selected) b.hot = true; b.draw(w); b.hot = h; } // selected = drawn in the hover colour
     void drawOverlay(sf::RenderWindow& w) {
         const Level& L = app.level;
         if (tested && aiWins) { // the AI's route, drawn first so the loop stays readable above it
@@ -221,13 +224,13 @@ private:
                 int r = lp.at(i), occ = 0; for (int j = 0; j < i; j++) if (lp.at(j) == r) occ++;
                 sf::Vector2f p = roomPos(L, r); sf::Vector2f c(p.x - 12.f + (float)occ * 17.f, p.y + 13.f);
                 sf::CircleShape dot(8.f); dot.setOrigin(8.f, 8.f); dot.setPosition(c); dot.setFillColor(Theme::Guard); w.draw(dot);
-                sf::Text t(std::to_string(i + 1), app.bold, 12); t.setFillColor(Theme::Bg); sf::FloatRect b = t.getLocalBounds();
+                sf::Text t(std::to_string(i + 1), app.monoMed, 12); t.setFillColor(Theme::Bg); sf::FloatRect b = t.getLocalBounds();
                 t.setPosition(std::floor(c.x - b.width / 2.f - b.left), std::floor(c.y - 9.f)); w.draw(t);
             }
         }
     }
-    float wrapText(sf::RenderWindow& w, const std::string& s, float x, float y, unsigned size, sf::Color c, int maxLines) { // wraps at the panel width; returns the y below the text
-        float lh = (float)size + 6.f, limit = (float)Theme::PANEL_W; std::string line; int lines = 0; size_t i = 0;
+    float wrapText(sf::RenderWindow& w, const std::string& s, float x, float y, unsigned size, sf::Color c, int maxLines, float limit = CP_W - 2.f * CP_IN) { // wraps at limit; returns the y below the text
+        float lh = (float)size + 6.f; std::string line; int lines = 0; size_t i = 0;
         while (i <= s.size()) {
             size_t j = s.find(' ', i); if (j == std::string::npos) j = s.size();
             std::string word = s.substr(i, j - i); std::string tryLine = line; if (tryLine.size() > 0) tryLine += " "; tryLine += word;
@@ -242,54 +245,57 @@ private:
         return y;
     }
     void drawPanel(sf::RenderWindow& w) {
-        float x = (float)Theme::PANEL_X; const Level& L = app.level;
-        sf::RectangleShape bg(sf::Vector2f((float)(Theme::WIN_W - Theme::MAP_W), (float)(Theme::MAP_BOTTOM - Theme::TOP_H))); bg.setPosition((float)Theme::MAP_W, (float)Theme::TOP_H); bg.setFillColor(Theme::Panel); w.draw(bg);
-        for (int i = 0; i < nShown; i++) drawBtn(w, pick[i], ready() && entries[shownIdx[i]].file == app.levelFile);
-        if (nEntries > PER_PAGE) { drawBtn(w, bPrev, false); drawBtn(w, bNext, false); }
-        if (!ready()) { wrapText(w, "This level could not be opened. " + loadedErr, x, 190.f, Theme::SIZE_BODY, Theme::Guard, 5); return; }
-        drawBtn(w, bGuards, !camMode); drawBtn(w, bCams, camMode);
+        float x = CP_X + CP_IN, iw = CP_W - 2.f * CP_IN; const Level& L = app.level;
+        Kit::panel(w, CP_X, CP_Y, CP_W, CP_H);
+        Kit::heading(w, app, x, CP_Y + 12.f, iw, "Level");
+        for (int i = 0; i < nShown; i++) { pick[i].selected = ready() && entries[shownIdx[i]].file == app.levelFile; pick[i].draw(w); } // loaded level has the pink outline
+        if (nEntries > PER_PAGE) { bPrev.draw(w); bNext.draw(w); }
+        if (!ready()) { wrapText(w, "This level could not be opened. " + loadedErr, x, 230.f, Theme::SIZE_BODY, Theme::Guard, 5); return; }
+        bGuards.selected = !camMode; bCams.selected = camMode; bGuards.draw(w); bCams.draw(w);
+        Kit::rule(w, x, 246.f + oy, iw, Theme::PanelBorder); // line under the two tabs
         if (!camMode) drawGuardPanel(w, x, L); else drawCameraPanel(w, x, L);
-        drawBtn(w, bTest, false);
-        if (!allOk) drawText(w, app.font, "Fix the loops to test.", x + 176.f, 450.f + oy, Theme::SIZE_SMALL, Theme::TextDim);
-        else if (tested && aiWins) { drawText(w, app.bold, "The AI beat your security", x, 490.f + oy, Theme::SIZE_BODY, Theme::Guard); drawText(w, app.font, "It escapes by tick " + std::to_string(endTick) + ".", x, 516.f + oy, Theme::SIZE_BODY, Theme::TextDim); }
-        else if (tested) drawText(w, app.bold, "Your security holds", x, 490.f + oy, Theme::SIZE_BODY, Theme::RouteStealth);
-        drawText(w, app.font, "File name (letters, digits, underscore)", x, 556.f, Theme::SIZE_SMALL, Theme::TextDim);
-        name.draw(w); drawBtn(w, bSave, false);
-        if (saveMsg.size() > 0) { sf::Color c = Theme::RouteStealth; if (saveErr) c = Theme::Guard; wrapText(w, saveMsg, x, 620.f, Theme::SIZE_SMALL, c, 2); }
+        bTest.draw(w);
+        if (!allOk) Kit::put(w, app.font, "Fix the loops to test.", x + CP_HALF + 12.f, 495.f + oy, Theme::SIZE_SMALL, Theme::TextDim);
+        else if (tested && aiWins) { Kit::put(w, app.displaySemi, "THE AI BEAT YOUR SECURITY", x, 540.f + oy, 20, Theme::Guard); Kit::put(w, app.mono, "IT ESCAPES BY TICK " + std::to_string(endTick) + ".", x, 562.f + oy, Theme::SIZE_SMALL - 1, Theme::TextDim); }
+        else if (tested) Kit::put(w, app.displaySemi, "YOUR SECURITY HOLDS", x, 540.f + oy, 20, Theme::Cyan);
+        name.draw(w); bSave.draw(w);
     }
     void drawGuardPanel(sf::RenderWindow& w, float x, const Level& L) {
-        if (L.nGuards == 0) { drawText(w, app.font, "This level has no guards.", x, 226.f + oy, Theme::SIZE_BODY, Theme::TextDim); return; }
-        for (int i = 0; i < L.nGuards; i++) { sel[i].setText("Guard " + std::to_string(i + 1)); drawBtn(w, sel[i], i == selG); }
-        drawBtn(w, bClear, false); drawBtn(w, bLast, false);
+        if (L.nGuards == 0) { Kit::put(w, app.font, "This level has no guards.", x, 270.f + oy, Theme::SIZE_BODY, Theme::TextDim); return; }
+        for (int i = 0; i < L.nGuards; i++) { sel[i].setText("Guard " + std::to_string(i + 1)); sel[i].selected = i == selG; sel[i].draw(w); }
+        bClear.draw(w); bLast.draw(w);
         const CircularList<int>& lp = L.guards[selG].loop; int n = lp.size(); std::string s;
         if (n == 0) s = "The loop is empty. Click rooms on the map to add stops.";
         else for (int i = 0; i < n; i++) { if (i > 0) s += ", "; s += std::to_string(i + 1) + " " + displayName(L.rooms[lp.at(i)].name); }
-        float y = wrapText(w, s, x, 342.f + oy, Theme::SIZE_SMALL + 1, Theme::Text, 3) + 4.f;
-        if (loopOk[selG]) drawText(w, app.bold, "Loop is valid", x, y, Theme::SIZE_BODY, Theme::RouteStealth);
+        float y = wrapText(w, s, x, 374.f + oy, Theme::SIZE_SMALL + 1, Theme::Text, 3) + 4.f;
+        if (loopOk[selG]) Kit::put(w, app.displaySemi, "LOOP IS VALID", x, y + 9.f, 20, Theme::Cyan);
         else wrapText(w, loopMsg[selG], x, y, Theme::SIZE_BODY, Theme::Guard, 2);
         y += 26.f; if (!loopOk[selG]) y += 22.f;
-        for (int g = 0; g < L.nGuards && y < 440.f; g++) if (g != selG && !loopOk[g]) { wrapText(w, "Guard " + std::to_string(g + 1) + ": " + loopMsg[g], x, y, Theme::SIZE_SMALL, Theme::Guard, 2); y += 36.f; }
-        if (designIssue.size() > 0 && y < 440.f) wrapText(w, designIssue, x, y, Theme::SIZE_SMALL, Theme::Guard, 2);
+        for (int g = 0; g < L.nGuards && y < 466.f + oy; g++) if (g != selG && !loopOk[g]) { wrapText(w, "Guard " + std::to_string(g + 1) + ": " + loopMsg[g], x, y, Theme::SIZE_SMALL, Theme::Guard, 2); y += 36.f; }
+        if (designIssue.size() > 0 && y < 466.f + oy) wrapText(w, designIssue, x, y, Theme::SIZE_SMALL, Theme::Guard, 2);
     }
     void drawCameraPanel(sf::RenderWindow& w, float x, const Level& L) {
-        if (L.nCameras == 0) { drawText(w, app.font, "This level has no cameras.", x, 226.f + oy, Theme::SIZE_BODY, Theme::TextDim); return; }
-        for (int i = 0; i < L.nCameras; i++) { sel[i].setText("Cam " + std::to_string(i + 1)); drawBtn(w, sel[i], i == selC); }
+        if (L.nCameras == 0) { Kit::put(w, app.font, "This level has no cameras.", x, 270.f + oy, Theme::SIZE_BODY, Theme::TextDim); return; }
+        for (int i = 0; i < L.nCameras; i++) { sel[i].setText("Cam " + std::to_string(i + 1)); sel[i].selected = i == selC; sel[i].draw(w); }
         const CameraDef& cd = L.cameras[selC];
-        drawBtn(w, bDwellDn, false); drawBtn(w, bDwellUp, false); drawBtn(w, bView, false);
-        drawText(w, app.bold, "Dwell: " + std::to_string(cd.dwell) + dwellUnit(cd.dwell), x + 176.f, 345.f + oy, Theme::SIZE_BODY, Theme::Text);
+        bDwellDn.draw(w); bDwellUp.draw(w); bView.draw(w);
+        Kit::put(w, app.mono, "DWELL: " + std::to_string(cd.dwell) + upperCase(dwellUnit(cd.dwell)), x + CP_HALF + CP_GAP, 386.f + oy, Theme::SIZE_SMALL, Theme::Cyan);
         std::string s = "View " + std::to_string(selV + 1) + " of " + std::to_string(cd.nViews) + ": ";
         if (cd.viewCount[selV] == 0) s += "no rooms";
         for (int k = 0; k < cd.viewCount[selV]; k++) { if (k > 0) s += ", "; s += displayName(L.rooms[cd.viewRooms[selV][k]].name); }
-        float y = wrapText(w, s, x, 384.f + oy, Theme::SIZE_SMALL + 1, Theme::Text, 3) + 4.f;
-        if (designIssue.size() > 0 && y < 440.f) wrapText(w, designIssue, x, y, Theme::SIZE_SMALL, Theme::Guard, 2);
+        float y = wrapText(w, s, x, 414.f + oy, Theme::SIZE_SMALL + 1, Theme::Text, 3) + 4.f;
+        if (designIssue.size() > 0 && y < 466.f + oy) wrapText(w, designIssue, x, y, Theme::SIZE_SMALL, Theme::Guard, 2);
     }
     void drawStrip(sf::RenderWindow& w) {
-        sf::RectangleShape bar(sf::Vector2f((float)Theme::WIN_W, (float)(Theme::WIN_H - Theme::STRIP_Y))); bar.setPosition(0.f, (float)Theme::STRIP_Y); bar.setFillColor(Theme::Panel); w.draw(bar);
-        sf::RectangleShape line(sf::Vector2f((float)Theme::WIN_W, 1.f)); line.setPosition(0.f, (float)Theme::STRIP_Y); line.setFillColor(Theme::BoxOutline); w.draw(line);
+        sf::RectangleShape bar(sf::Vector2f(1238.f, 44.f)); bar.setPosition(21.f, 657.f); bar.setFillColor(Theme::Panel); bar.setOutlineThickness(1.f); bar.setOutlineColor(Theme::PanelBorder); w.draw(bar); // framed hint strip
         std::string hint = "Click a room to add it to the guard's loop. Backspace removes the last stop.";
         if (camMode) hint = "Click a room to add it to this view or take it out again.";
-        drawText(w, app.font, hint, 24.f, 680.f, Theme::SIZE_BODY, Theme::TextDim);
-        drawBtn(w, bBack, false);
+        Kit::put(w, app.font, hint, 36.f, 679.f, Theme::SIZE_BODY - 1, Theme::TextDim);
+        if (saveMsg.size() > 0) { // result of Save, one line at the right end of the strip
+            sf::Color c = Theme::Cyan; if (saveErr) c = Theme::Guard; std::string m = saveMsg;
+            while (m.size() > 4 && Kit::width(app.font, m, Theme::SIZE_BODY - 1) > 560.f) m = m.substr(0, m.size() - 4) + "..."; // long loader messages are cut
+            Kit::put(w, app.font, m, 1244.f, 679.f, Theme::SIZE_BODY - 1, c, Kit::A_RIGHT);
+        }
     }
 };
 Screen* makeChiefScreen(App& app) { return new ChiefScreen(app); }
