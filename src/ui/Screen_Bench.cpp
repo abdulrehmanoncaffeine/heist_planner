@@ -75,12 +75,13 @@ if (nAlgos > BN_ALGOS) nAlgos = BN_ALGOS;
 for (int i = 0; i < BN_RINGS; i++) { makeRingLevel(*ring, BN_ROOMS[i]); planMs[i] = timePlanner(*ring, BN_REPS); } // same Level object each time
 }
 void drawButton(sf::RenderWindow& w, Button& b, bool selected) { bool h = b.hot; if (selected) b.hot = true; b.draw(w); b.hot = h; } // selected = drawn in the hover colour
+const sf::Font& pick(bool useBold) const { if (useBold) return app.bold; else return app.font; } // regular or semibold
 void drawRight(sf::RenderWindow& w, const std::string& s, float rightX, float y, unsigned size, sf::Color c, bool useBold) { // text whose right edge sits at rightX
-sf::Text t = mk(useBold ? app.bold : app.font, s, size, c);
+sf::Text t = mk(pick(useBold), s, size, c);
 sf::FloatRect b = t.getLocalBounds(); t.setPosition(rightX - (b.left + b.width), y); w.draw(t);
 }
 void drawLeft(sf::RenderWindow& w, const std::string& s, float x, float y, unsigned size, sf::Color c, bool useBold) { // UTF-8 text at x
-sf::Text t = mk(useBold ? app.bold : app.font, s, size, c); t.setPosition(x, y); w.draw(t);
+sf::Text t = mk(pick(useBold), s, size, c); t.setPosition(x, y); w.draw(t);
 }
 static std::string commas(long long v) { // 12497500 -> 12,497,500
 std::string s = std::to_string(v), out;
