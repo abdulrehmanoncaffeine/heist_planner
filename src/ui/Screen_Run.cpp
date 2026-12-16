@@ -8,7 +8,9 @@
 #include <cmath>
 const float TICK_LEN = 0.6f; // seconds per tick at 1x speed
 const float END_DELAY = 0.8f; // seconds the final move stays on screen before Result
-const int FEED_LINES = 6; // feed lines shown in the bottom strip
+const int LOG_CAP = 96; // events kept in the log
+static const float PX = 932.f, PY = 74.f, PWID = 332.f, PHGT = 626.f; // right panel frame
+static const float IX = 948.f, IW = 300.f; // inner column of the panel
 static PlayerAction planAction(const Plan& p, int tick) { // the action the plan wants at this tick
 for (int i = 0; i < p.nSteps; i++) if (p.steps[i].tick == tick) { PlayerAction a; a.type = p.steps[i].act; a.arg = p.steps[i].toRoom; return a; }
 PlayerAction w; w.type = A_WAIT; w.arg = 0; return w; // busy ticks (vent, crack) and ticks after the plan: WAIT
@@ -16,18 +18,21 @@ PlayerAction w; w.type = A_WAIT; w.arg = 0; return w; // busy ticks (vent, crack
 class RunScreen : public Screen {
 public:
 RunScreen(App& a) : app(a) {
-float x = (float)Theme::PANEL_X;
-playBtn.init(app.font, "Play", x, 80.f, 164.f, 40.f); stepBtn.init(app.font, "Step", x + 176.f, 80.f, 164.f, 40.f);
+const sf::Font& d = app.display; const sf::Font& ds = app.displaySemi;
+styleButton(playBtn, d, "Play", IX, 118.f, IW, 36.f, BS_PRIMARY, 20); styleButton(stepBtn, ds, "Step", IX, 162.f, 69.f, 30.f, BS_SECONDARY, 16);
 const char* sp[3] = { "0.5x", "1x", "2x" };
-for (int i = 0; i < 3; i++) speedBtn[i].init(app.font, sp[i], x + (float)i * 118.f, 132.f, 104.f, 40.f);
-backBtn.init(app.font, "Back", x, 596.f, 340.f, 40.f);
+for (int i = 0; i < 3; i++) styleButton(speedBtn[i], ds, sp[i], IX + 77.f * (float)(i + 1), 162.f, 69.f, 30.f, BS_SECONDARY, 16);
+sf::FloatRect br = backButtonRect(); styleButton(backBtn, ds, "Back", br.left, br.top, br.width, br.height, BS_SECONDARY, 18);
+tl.init(16.f, 652.f, 900.f, 48.f, 1);
 }
 void onEnter() override {
 app.sim.reset(app.level, app.lootValue);
 app.frames.clear(); app.frames.push_back(app.sim.st); app.nActs = 0; // frame 0 = start state
 prev = app.sim.st; fx.reset(); acc = 0.f; alpha = 1.f; endWait = 0.f; finished = false; playing = false; speedIdx = 1; speed = 1.f;
 manual = !app.havePlan; hasQueued = false; noisePending = false; queued.type = A_WAIT; queued.arg = 0;
-playBtn.setText("Play"); refreshFeed();
+nLog = 0; for (int i = 0; i < TICK_CAP; i++) alertAt[i] = false;
+tl.init(16.f, 652.f, 900.f, 48.f, app.level.maxTicks);
+playBtn.setText("Play");
 }
 void handle(const sf::Event& e) override {
 if (backBtn.clicked(e)) { app.back(); return; }
@@ -56,22 +61,26 @@ if (acc >= TICK_LEN) { acc -= TICK_LEN; tick(); }
 alpha = acc / TICK_LEN; if (alpha > 1.f) alpha = 1.f;
 }
 void draw(sf::RenderWindow& w) override {
-drawMap(w, app.font, app.level, prev, app.sim.st, alpha);
+drawBackdrop(w, app, BD_GRID);
+drawMap(w, app.font, app.level, prev, app.sim.st, alpha, &app.mono);
 fx.draw(w, app.bold, app.level, prev, app.sim.st, alpha); // flash, ripples, question marks over the map
-std::string tickText = "Tick " + std::to_string(app.sim.st.tick) + " / " + std::to_string(app.level.maxTicks);
-drawTopBar(w, app, displayName(app.level.title), tickText); drawAlertBar(w, app, tickText, app.sim.st.alert);
-drawPanel(w); drawFeed(w);
+tl.draw(w, app, app.sim.st.tick, alertAt); // cells go cyan up to the current tick, red where an alert was raised
+drawPanel(w);
+drawGameBar(w, app, app.level.title, "RUN", "TICK: " + std::to_string(app.sim.st.tick) + " / " + std::to_string(app.level.maxTicks), app.sim.st.alert);
+backBtn.draw(w);
 }
 private:
 App& app;
 Button playBtn, stepBtn, speedBtn[3], backBtn;
 Effects fx; // alert flash and noise ripples
+Timeline tl; // bottom bar, drawn only
 GameState prev; // state before the last step, for gliding
 float acc = 0.f, alpha = 1.f, speed = 1.f, endWait = 0.f; // acc = time into the current tick
 bool playing = false, finished = false, manual = false;
 int speedIdx = 1; // 0 = 0.5x, 1 = 1x, 2 = 2x
 PlayerAction queued; bool hasQueued = false, noisePending = false; // manual mode: the chosen action, and NOISE waiting for a room
-std::string feedLines[FEED_LINES]; int nFeed = 0; // newest last
+int logTick[LOG_CAP]; std::string logText[LOG_CAP]; int nLog = 0; // event log, newest last
+bool alertAt[TICK_CAP]; // ticks at which the alert level rose
 void togglePlay() { playing = !playing; if (playing) playBtn.setText("Pause"); else playBtn.setText("Play"); }
 void setSpeed(int i) { speedIdx = i; if (i == 0) speed = 0.5f; else if (i == 1) speed = 1.f; else speed = 2.f; }
 bool busy() const { return app.sim.st.p.transitLeft > 0 || app.sim.st.p.crackLeft > 0; } // in a vent or cracking: the sim ignores new actions
@@ -87,7 +96,9 @@ prev = app.sim.st; // snapshot before stepping
 PlayerAction a = nextAction();
 app.sim.step(a); app.acts[app.nActs++] = a; app.frames.push_back(app.sim.st);
 fx.onStep(app.level, prev, app.sim.st); // compare the two snapshots for new effects
-refreshFeed();
+std::string ev[MAX_EVENTS]; int n = stepEvents(app.level, prev, app.sim.st, ev); // what happened this tick, for the log
+for (int i = 0; i < n; i++) { if (nLog >= LOG_CAP) { for (int k = 1; k < nLog; k++) { logTick[k - 1] = logTick[k]; logText[k - 1] = logText[k]; } nLog--; } logTick[nLog] = app.sim.st.tick; logText[nLog] = ev[i]; nLog++; }
+if (app.sim.st.alert > prev.alert && app.sim.st.tick < TICK_CAP) alertAt[app.sim.st.tick] = true;
 if (app.sim.st.status != S_PLAYING) { playing = false; playBtn.setText("Play"); endWait = 0.f; }
 }
 void queue(ActionType t, int arg) { queued.type = t; queued.arg = arg; hasQueued = true; noisePending = false; }
@@ -99,7 +110,8 @@ else if (k == sf::Keyboard::Num2 || k == sf::Keyboard::Numpad2) queue(A_DISGUISE
 else if (k == sf::Keyboard::Num3 || k == sf::Keyboard::Numpad3) { noisePending = true; hasQueued = false; } // the target room comes from the next click
 }
 int roomAt(float x, float y) const { // room whose box contains the point, or -1
-for (int r = 0; r < app.level.nRooms; r++) { sf::Vector2f p = roomPos(app.level, r); if (x >= p.x - 48.f && x <= p.x + 48.f && y >= p.y - 26.f && y <= p.y + 26.f) return r; }
+sf::Vector2f hf = roomHalf(app.level);
+for (int r = 0; r < app.level.nRooms; r++) { sf::Vector2f p = roomPos(app.level, r); if (x >= p.x - hf.x && x <= p.x + hf.x && y >= p.y - hf.y && y <= p.y + hf.y) return r; }
 return -1;
 }
 void handleClick(float x, float y) {
@@ -127,71 +139,66 @@ if (noisePending) return "Noise maker: click a room";
 if (hasQueued) return actionText(queued);
 return "Wait (nothing chosen)";
 }
-void drawButton(sf::RenderWindow& w, Button& b, bool selected) { bool h = b.hot; if (selected) b.hot = true; b.draw(w); b.hot = h; } // selected = drawn in the hover colour
+std::string fitMono(const std::string& s, unsigned size, float maxW) const { // shorten a line with ".." until it fits the column
+if (monoWidth(app.mono, s, size) <= maxW) return s;
+std::string o = s; while (o.size() > 1) { o.erase(o.size() - 1); if (monoWidth(app.mono, o + "..", size) <= maxW) return o + ".."; }
+return o;
+}
 void drawPanel(sf::RenderWindow& w) {
 const GameState& s = app.sim.st; const PlayerState& p = s.p;
+drawControlPanel(w, app, sf::FloatRect(PX, PY, PWID, PHGT), "RUN CONTROLS");
 bool over = s.status != S_PLAYING; playBtn.enabled = !over; stepBtn.enabled = !over;
-drawButton(w, playBtn, false); drawButton(w, stepBtn, false);
-for (int i = 0; i < 3; i++) drawButton(w, speedBtn[i], i == speedIdx);
-drawButton(w, backBtn, false);
-float x = (float)Theme::PANEL_X, y = 192.f; const float LH = 26.f; // line height
-std::string mode = "Following the plan"; if (manual) mode = "Manual control";
-drawText(w, app.bold, mode, x, y, Theme::SIZE_BODY, Theme::Text); y += LH + 4.f;
-drawText(w, app.font, "Next: " + nextText(), x, y, Theme::SIZE_BODY, Theme::Text); y += LH;
-drawGadgets(w, x, y); y += 48.f;
-drawKeys(w, x, y); y += 32.f;
-drawText(w, app.font, "Loot in the bag: " + std::to_string(s.lootValue), x, y, Theme::SIZE_BODY, Theme::Text); y += LH;
-if (p.disguiseUntil > s.tick) { drawText(w, app.font, "Disguised for " + std::to_string(p.disguiseUntil - s.tick) + " ticks", x, y, Theme::SIZE_BODY, Theme::Text); y += LH; }
-if (s.tick < s.empUntil) { drawText(w, app.font, "EMP: " + std::to_string(s.empUntil - s.tick) + " ticks", x, y, Theme::SIZE_BODY, Theme::Vent); y += LH; } // cameras are off
-if (manual) { // controls hint, wrapped by hand to fit the panel
-y += 12.f;
-drawText(w, app.font, "Click a neighbouring room to move.", x, y, Theme::SIZE_SMALL, Theme::TextDim); y += 20.f;
-drawText(w, app.font, "W wait, C crack, 1 EMP, 2 disguise,", x, y, Theme::SIZE_SMALL, Theme::TextDim); y += 20.f;
-drawText(w, app.font, "3 noise. Space plays or pauses.", x, y, Theme::SIZE_SMALL, Theme::TextDim);
-} else drawText(w, app.font, "Space plays or pauses.", x, y + 12.f, Theme::SIZE_SMALL, Theme::TextDim);
+playBtn.draw(w); stepBtn.draw(w);
+for (int i = 0; i < 3; i++) { speedBtn[i].selected = (i == speedIdx); speedBtn[i].draw(w); }
+float y = 202.f; // status box: mode and next action
+drawBox(w, sf::FloatRect(IX, y, IW, 56.f), MapTheme::InfoFill, Theme::PanelBorder);
+std::string mode = "FOLLOWING THE PLAN"; if (manual) mode = "MANUAL CONTROL";
+drawMono(w, app.monoMed, mode, IX + 12.f, y + 9.f, 13, Theme::Text);
+drawMono(w, app.mono, fitMono("NEXT: " + upperCase(nextText()), 12, IW - 24.f), IX + 12.f, y + 31.f, 12, Theme::Label);
+y += 64.f; // inventory box: gadgets, keys, loot, timers
+float lines = 0.f; if (p.disguiseUntil > s.tick) lines += 1.f; if (s.tick < s.empUntil) lines += 1.f;
+float ih = 112.f + 18.f * lines; drawBox(w, sf::FloatRect(IX, y, IW, ih), MapTheme::InfoFill, Theme::PanelBorder);
+drawGadgets(w, IX + 12.f, y + 10.f);
+drawKeys(w, IX + 12.f, y + 54.f);
+float ly = y + 80.f;
+drawMono(w, app.mono, "LOOT IN THE BAG:", IX + 12.f, ly, 12, Theme::Label); std::string lv = std::to_string(s.lootValue); drawMono(w, app.mono, lv, IX + IW - 12.f - monoWidth(app.mono, lv, 13), ly, 13, MapTheme::Gold); ly += 18.f;
+if (p.disguiseUntil > s.tick) { drawMono(w, app.mono, "DISGUISED FOR " + std::to_string(p.disguiseUntil - s.tick) + " TICKS", IX + 12.f, ly, 12, Theme::Text); ly += 18.f; }
+if (s.tick < s.empUntil) { drawMono(w, app.mono, "EMP: " + std::to_string(s.empUntil - s.tick) + " TICKS", IX + 12.f, ly, 12, Theme::Cyan); ly += 18.f; } // cameras are off
+y += ih + 8.f; // log box fills the rest down to the hint lines
+float logBottom = 612.f; drawBox(w, sf::FloatRect(IX, y, IW, logBottom - y), MapTheme::InfoFill, Theme::PanelBorder);
+drawMono(w, app.monoMed, "LOG", IX + 12.f, y + 8.f, 12, Theme::Text);
+int rows = (int)((logBottom - y - 34.f) / 16.f); if (rows < 1) rows = 1;
+int from = nLog - rows; if (from < 0) from = 0;
+if (nLog == 0) drawMono(w, app.mono, "NOTHING YET", IX + 12.f, y + 30.f, 12, Theme::Disabled);
+for (int i = from; i < nLog; i++) { sf::Color lc = Theme::Label; if (i == nLog - 1) lc = Theme::Text; drawMono(w, app.mono, fitMono("t" + std::to_string(logTick[i]) + "  " + upperCase(logText[i]), 12, IW - 24.f), IX + 12.f, y + 30.f + 16.f * (float)(i - from), 12, lc); }
+float hy = 622.f; // controls hint
+if (manual) {
+drawMono(w, app.mono, "CLICK A NEIGHBOURING ROOM TO MOVE", IX, hy, 10, Theme::Label); hy += 14.f;
+drawMono(w, app.mono, "W WAIT  C CRACK  1 EMP  2 DISGUISE  3 NOISE", IX, hy, 10, Theme::Label); hy += 14.f;
+}
+drawMono(w, app.mono, "SPACE PLAYS OR PAUSES", IX, hy, 10, Theme::Label);
 }
 void drawGadgets(sf::RenderWindow& w, float x, float y) { // one icon per gadget type: Vent circle, letter, count
-const char* letter[3] = { "E", "D", "N" }; const char* label[3] = { "EMP", "Disguise", "Noise maker" };
+const char* letter[3] = { "E", "D", "N" }; const char* label[3] = { "EMP", "DISGUISE", "NOISE" };
 for (int g = 0; g < 3; g++) {
-int n = app.sim.st.p.gadget[g]; float gx = x + (float)g * 112.f;
-sf::Color fc = Theme::Vent; if (n == 0) fc.a = 80; // none left: faded
-sf::CircleShape c(10.f); c.setOrigin(10.f, 10.f); c.setPosition(gx + 10.f, y + 12.f); c.setFillColor(fc); w.draw(c);
-sf::Text lt(letter[g], app.bold, 14); lt.setFillColor(Theme::Bg); sf::FloatRect lb = lt.getLocalBounds(); lt.setPosition(std::floor(gx + 10.f - lb.width / 2.f - lb.left), std::floor(y + 12.f - 10.f)); w.draw(lt);
-sf::Text ct(sf::String(L"\u00D7") + std::to_string(n), app.font, Theme::SIZE_BODY); ct.setFillColor(Theme::Text); ct.setPosition(gx + 26.f, y + 1.f); w.draw(ct);
-drawText(w, app.font, label[g], gx, y + 26.f, 13, Theme::TextDim);
+int n = app.sim.st.p.gadget[g]; float gx = x + (float)g * 92.f;
+sf::Color fc = Theme::Vent; if (n == 0) fc.a = 70; // none left: faded
+sf::CircleShape c(9.f, 20); c.setOrigin(9.f, 9.f); c.setPosition(gx + 9.f, y + 9.f); c.setFillColor(fc); w.draw(c);
+sf::Text lt(letter[g], app.mono, 12); lt.setFillColor(Theme::Bg); sf::FloatRect lb = lt.getLocalBounds(); lt.setPosition(std::floor(gx + 9.f - lb.width / 2.f - lb.left), std::floor(y + 9.f - 8.f)); w.draw(lt);
+drawMono(w, app.mono, "x" + std::to_string(n), gx + 24.f, y + 2.f, 14, Theme::Text);
+drawMono(w, app.mono, label[g], gx, y + 22.f, 10, Theme::Label);
 }
 }
 void drawKeys(sf::RenderWindow& w, float x, float y) { // one small Locked-colour tile per key in the level; outlined until picked up
-drawText(w, app.font, "Keys", x, y, Theme::SIZE_BODY, Theme::Text);
-if (app.level.nKeys == 0) { drawText(w, app.font, "none in this level", x + 60.f, y + 2.f, Theme::SIZE_SMALL, Theme::TextDim); return; }
+drawMono(w, app.mono, "KEYS:", x, y + 3.f, 12, Theme::Label);
+if (app.level.nKeys == 0) { drawMono(w, app.mono, "NONE IN THIS LEVEL", x + 52.f, y + 3.f, 11, Theme::Disabled); return; }
 for (int k = 0; k < app.level.nKeys; k++) {
 int id = app.level.keys[k].keyId; bool held = (app.sim.st.p.keyMask & (1 << (id - 1))) != 0;
-sf::RectangleShape r(sf::Vector2f(26.f, 20.f)); r.setPosition(x + 60.f + (float)k * 32.f, y + 3.f);
+sf::RectangleShape r(sf::Vector2f(24.f, 18.f)); r.setPosition(x + 52.f + (float)k * 30.f, y);
 sf::Color tc = Theme::Bg;
-if (held) r.setFillColor(Theme::Locked); else { r.setFillColor(sf::Color::Transparent); r.setOutlineThickness(-1.5f); r.setOutlineColor(Theme::BoxOutline); tc = Theme::TextDim; }
+if (held) r.setFillColor(Theme::Locked); else { r.setFillColor(sf::Color::Transparent); r.setOutlineThickness(-1.f); r.setOutlineColor(Theme::BoxOutline); tc = Theme::TextDim; }
 w.draw(r);
-sf::Text t(std::to_string(id), app.bold, 14); t.setFillColor(tc); sf::FloatRect b = t.getLocalBounds(); t.setPosition(std::floor(r.getPosition().x + 13.f - b.width / 2.f - b.left), std::floor(r.getPosition().y + 10.f - 9.f)); w.draw(t);
-}
-}
-std::string fitText(const std::string& s, float maxW) const { // shorten a line with ".." until it fits the column
-sf::Text t(s, app.font, Theme::SIZE_SMALL); if (t.getLocalBounds().width <= maxW) return s;
-std::string o = s; while (o.size() > 1) { o.erase(o.size() - 1); t.setString(o + ".."); if (t.getLocalBounds().width <= maxW) return o + ".."; }
-return o;
-}
-void refreshFeed() { // copy the last lines of the feed; a full dequeue/enqueue cycle leaves the queue unchanged
-int n = app.sim.feed.size(); nFeed = 0;
-for (int i = 0; i < n; i++) {
-std::string m = app.sim.feed.dequeue(); app.sim.feed.enqueue(m);
-if (i >= n - FEED_LINES) feedLines[nFeed++] = m; // keep only the newest FEED_LINES
-}
-}
-void drawFeed(sf::RenderWindow& w) {
-sf::RectangleShape line(sf::Vector2f((float)Theme::WIN_W, 1.f)); line.setPosition(0.f, (float)Theme::STRIP_Y); line.setFillColor(Theme::BoxOutline); w.draw(line);
-for (int i = 0; i < nFeed; i++) { // two columns of three, read left column first, newest last
-float x = 24.f, y = (float)Theme::STRIP_Y + 6.f + (float)(i % 3) * 20.f;
-if (i >= 3) x = 480.f;
-sf::Color fc = Theme::TextDim; if (i == nFeed - 1) fc = Theme::Text; // newest line stands out
-drawText(w, app.font, fitText(feedLines[i], 430.f), x, y, Theme::SIZE_SMALL, fc);
+sf::Text t(std::to_string(id), app.mono, 12); t.setFillColor(tc); sf::FloatRect b = t.getLocalBounds(); t.setPosition(std::floor(r.getPosition().x + 12.f - b.width / 2.f - b.left), std::floor(r.getPosition().y + 9.f - 8.f)); w.draw(t);
 }
 }
 };

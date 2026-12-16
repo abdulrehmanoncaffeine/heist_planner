@@ -5,7 +5,6 @@
 #include <cmath>
 sf::Vector2f roomPos(const Level& L, int room) { return sf::Vector2f((float)L.rooms[room].x, (float)L.rooms[room].y); }
 std::string displayName(const std::string& s) { std::string o = s; for (size_t i = 0; i < o.size(); i++) if (o[i] == '_') o[i] = ' '; return o; }
-static sf::Vector2f lerp(sf::Vector2f a, sf::Vector2f b, float t) { return a + (b - a) * t; }
 void drawText(sf::RenderWindow& w, const sf::Font& f, const std::string& s, float x, float y, unsigned size, sf::Color c) {
 sf::Text t(s, f, size); t.setFillColor(c); t.setPosition(x, y); w.draw(t);
 }
@@ -21,80 +20,6 @@ sf::Text ti(upperCase(title), app.display, 27); ti.setFillColor(Theme::Text); sf
 ti.setPosition(24.f, std::floor((float)Theme::TOP_H / 2.f - tb.height / 2.f - tb.top)); w.draw(ti);
 sf::Text t(topBarRight(app, right), app.font, Theme::SIZE_BODY); t.setFillColor(Theme::TextDim); sf::FloatRect b = t.getLocalBounds();
 t.setPosition(std::floor((float)Theme::WIN_W - 24.f - b.width - b.left), std::floor((float)Theme::TOP_H / 2.f - b.height / 2.f - b.top)); w.draw(t);
-}
-void drawMap(sf::RenderWindow& w, const sf::Font& f, const Level& L, const GameState& prev, const GameState& cur, float alpha) {
-for (int r = 0; r < L.nRooms; r++) for (LNode<Edge>* n = L.adj[r].head(); n != NULL; n = n->next) { // corridors first
-if (n->data.to < r) continue; // each corridor once
-sf::Color c = Theme::Door; if (n->data.kind == E_VENT) c = Theme::Vent; else if (n->data.kind == E_LOCKED) c = Theme::Locked;
-sf::Vertex line[2] = { sf::Vertex(roomPos(L, r), c), sf::Vertex(roomPos(L, n->data.to), c) }; w.draw(line, 2, sf::Lines);
-}
-int guardAt[MAX_ROOMS] = {}; for (int r = 0; r < L.nRooms; r++) guardAt[r] = 0; // guards standing in each room now
-for (int i = 0; i < L.nGuards; i++) guardAt[cur.g[i].room]++;
-for (int r = 0; r < L.nRooms; r++) { // rooms, tint, player outline
-sf::RectangleShape box(sf::Vector2f(96.f, 52.f)); box.setOrigin(48.f, 26.f); box.setPosition(roomPos(L, r)); box.setFillColor(Theme::RoomFill); box.setOutlineThickness(3.f);
-if (L.rooms[r].type == R_START) box.setOutlineColor(Theme::StartOutline); else if (L.rooms[r].type == R_VAULT) box.setOutlineColor(Theme::VaultOutline);
-else if (L.rooms[r].type == R_EXIT) box.setOutlineColor(Theme::ExitOutline); else box.setOutlineColor(Theme::RoomOutline);
-w.draw(box);
-if (guardAt[r] > 0) { sf::RectangleShape tint(sf::Vector2f(96.f, 52.f)); tint.setOrigin(48.f, 26.f); tint.setPosition(roomPos(L, r)); tint.setFillColor(Theme::Danger); w.draw(tint); } // guard here now
-if (cur.p.room == r) { sf::RectangleShape ring(sf::Vector2f(108.f, 64.f)); ring.setOrigin(54.f, 32.f); ring.setPosition(roomPos(L, r)); ring.setFillColor(sf::Color::Transparent); ring.setOutlineThickness(2.f); ring.setOutlineColor(Theme::Vent); w.draw(ring); } // player room
-}
-for (int c = 0; c < L.nCameras; c++) { // cameras: icon above the centroid of the rooms in view, triangle to each covered room
-const CameraDef& cd = L.cameras[c]; if (cd.nViews <= 0) continue;
-int dwell = cd.dwell; if (dwell < 1) dwell = 1;
-int v = (cur.tick / dwell) % cd.nViews; bool off = cur.tick < cur.empUntil; // off while the EMP runs
-float sx = 0.f, sy = 0.f; int cnt = 0;
-for (int k = 0; k < cd.viewCount[v]; k++) { sf::Vector2f p = roomPos(L, cd.viewRooms[v][k]); sx += p.x; sy += p.y; cnt++; }
-if (cnt == 0) continue;
-sf::Vector2f ic(sx / cnt, sy / cnt - 30.f);
-sf::Color tc = Theme::Camera; tc.a = 50; sf::Color ec = Theme::Camera;
-if (off) { tc.a = 25; ec = Theme::TextDim; }
-for (int k = 0; k < cd.viewCount[v]; k++) {
-sf::Vector2f to = roomPos(L, cd.viewRooms[v][k]); sf::Vector2f d = to - ic; float len = std::sqrt(d.x * d.x + d.y * d.y); if (len < 1.f) continue;
-sf::Vector2f nrm(-d.y / len * 20.f, d.x / len * 20.f); // half width of the beam at the room
-sf::ConvexShape tri(3); tri.setPoint(0, ic); tri.setPoint(1, to + nrm); tri.setPoint(2, to - nrm); tri.setFillColor(tc); w.draw(tri);
-}
-sf::RectangleShape sq(sf::Vector2f(12.f, 12.f)); sq.setOrigin(6.f, 6.f); sq.setPosition(ic); sq.setFillColor(ec); w.draw(sq);
-if (!off) { // thin ring that fills as this view's dwell time runs out
-float prog = ((float)(cur.tick % dwell) + alpha) / (float)dwell; if (prog > 1.f) prog = 1.f;
-int segs = (int)(prog * 36.f + 0.5f);
-if (segs > 0) { sf::VertexArray ring(sf::TriangleStrip, (size_t)(segs + 1) * 2); const float R0 = 10.5f, R1 = 12.f; // 1.5px wide
-for (int k = 0; k <= segs; k++) { float a = -1.5707963f + 6.2831853f * prog * (float)k / (float)segs; float cs = std::cos(a), sn = std::sin(a);
-ring[(size_t)k * 2] = sf::Vertex(ic + sf::Vector2f(cs * R0, sn * R0), Theme::Camera); ring[(size_t)k * 2 + 1] = sf::Vertex(ic + sf::Vector2f(cs * R1, sn * R1), Theme::Camera); }
-w.draw(ring); }
-}
-}
-for (int r = 0; r < L.nRooms; r++) { // key icons, left-bottom of the room
-sf::Vector2f p = roomPos(L, r); float x = p.x - 42.f;
-for (int k = 0; k < L.nKeys; k++) {
-if (L.keys[k].room != r) continue;
-if ((cur.p.keyMask & (1 << (L.keys[k].keyId - 1))) != 0) continue; // already picked up
-sf::RectangleShape kb(sf::Vector2f(14.f, 12.f)); kb.setPosition(x, p.y + 8.f); kb.setFillColor(Theme::Locked); w.draw(kb);
-sf::Text kt(std::to_string(L.keys[k].keyId), f, 12); kt.setFillColor(Theme::Bg); kt.setPosition(x + 7.f - kt.getLocalBounds().width / 2.f, p.y + 6.f); w.draw(kt);
-x += 18.f;
-}
-}
-for (int i = 0; i < L.nItems; i++) { // gadget icons, right-bottom of the room
-if ((cur.p.itemsTaken & (1 << i)) != 0) continue; // already taken
-sf::Vector2f p = roomPos(L, L.items[i].room); int slot = 0; // stack several gadgets of one room side by side
-for (int j = 0; j < i; j++) if (L.items[j].room == L.items[i].room && (cur.p.itemsTaken & (1 << j)) == 0) slot++;
-float cx = p.x + 36.f - 16.f * slot; float cy = p.y + 15.f;
-sf::CircleShape cs(7.f); cs.setOrigin(7.f, 7.f); cs.setPosition(cx, cy); cs.setFillColor(Theme::Vent); w.draw(cs);
-std::string ch = "N"; if (L.items[i].type == G_EMP) ch = "E"; else if (L.items[i].type == G_DISGUISE) ch = "D";
-sf::Text gt(ch, f, 12); gt.setFillColor(Theme::Bg); gt.setPosition(cx - gt.getLocalBounds().width / 2.f - gt.getLocalBounds().left, cy - 9.f); w.draw(gt);
-}
-for (int r = 0; r < L.nRooms; r++) { // room names, centred in the box
-sf::Text t(displayName(L.rooms[r].name), f, 13); t.setFillColor(Theme::Text); sf::FloatRect b = t.getLocalBounds();
-sf::Vector2f p = roomPos(L, r); t.setPosition(std::floor(p.x - b.width / 2.f - b.left), std::floor(p.y - 23.f)); w.draw(t);
-}
-for (int i = 0; i < L.nGuards; i++) { // guards glide between rooms
-sf::Vector2f p = lerp(roomPos(L, prev.g[i].room), roomPos(L, cur.g[i].room), alpha);
-sf::CircleShape d(11.f); d.setOrigin(11.f, 11.f); d.setPosition(p); d.setFillColor(Theme::Guard); w.draw(d);
-}
-sf::Vector2f pp = lerp(roomPos(L, prev.p.room), roomPos(L, cur.p.room), alpha); // the player
-if (cur.p.transitLeft > 0) pp = lerp(roomPos(L, cur.p.room), roomPos(L, cur.p.transitTo), 0.5f); // in a vent: halfway, faded
-sf::CircleShape me(10.f); me.setOrigin(10.f, 10.f); me.setPosition(pp); me.setFillColor(Theme::Player);
-if (cur.p.transitLeft > 0) me.setFillColor(sf::Color(80, 220, 140, 110));
-w.draw(me);
 }
 void drawAlertBar(sf::RenderWindow& w, const App& app, const std::string& right, int alert) {
 std::string r = topBarRight(app, right); // same string as drawTopBar, to find where its text starts
@@ -211,4 +136,237 @@ b.seg(mx, r.top + 12.f, mx, r.top + 20.f, c); b.seg(mx, r.top + r.height - 12.f,
 b.seg(r.left + 12.f, my, r.left + 20.f, my, c); b.seg(r.left + r.width - 12.f, my, r.left + r.width - 20.f, my, c);
 w.draw(b.va);
 }
+}
+
+// ---- blueprint map ----
+namespace {
+const float DEG = 57.29578f;
+sf::Vector2f unitOf(sf::Vector2f d) { float n = std::sqrt(d.x * d.x + d.y * d.y); if (n < 0.0001f) return sf::Vector2f(0.f, 0.f); return d / n; }
+void quad(sf::RenderWindow& w, sf::Vector2f c, float len, float wid, float angleDeg, sf::Color fill) { // rotated filled rectangle centred on c
+sf::RectangleShape r(sf::Vector2f(len, wid)); r.setOrigin(len / 2.f, wid / 2.f); r.setPosition(c); r.setRotation(angleDeg); r.setFillColor(fill); w.draw(r);
+}
+void thickLine(sf::RenderWindow& w, sf::Vector2f a, sf::Vector2f b, float th, sf::Color c) { // line of any thickness
+sf::Vector2f d = b - a; float n = std::sqrt(d.x * d.x + d.y * d.y); if (n < 0.5f) return;
+quad(w, (a + b) / 2.f, n, th, std::atan2(d.y, d.x) * DEG, c);
+}
+void dot(sf::RenderWindow& w, sf::Vector2f p, float r, sf::Color fill) { sf::CircleShape c(r, 20); c.setOrigin(r, r); c.setPosition(p); c.setFillColor(fill); w.draw(c); }
+void sector(sf::RenderWindow& w, sf::Vector2f apex, float ang, float half, float rad, sf::Color fill, sf::Color edge) { // view cone: pie slice from apex, pointing at ang (radians)
+sf::ConvexShape s(15); s.setPoint(0, apex);
+for (int i = 0; i < 14; i++) { float a = ang - half + 2.f * half * (float)i / 13.f; s.setPoint((size_t)i + 1, apex + sf::Vector2f(std::cos(a) * rad, std::sin(a) * rad)); }
+s.setFillColor(fill); s.setOutlineThickness(1.f); s.setOutlineColor(edge); w.draw(s);
+}
+void xMark(sf::RenderWindow& w, sf::Vector2f c, float r, float th, sf::Color col) { thickLine(w, c + sf::Vector2f(-r, -r), c + sf::Vector2f(r, r), th, col); thickLine(w, c + sf::Vector2f(-r, r), c + sf::Vector2f(r, -r), th, col); }
+void boxOutline(sf::RenderWindow& w, sf::Vector2f c, sf::Vector2f half, float th, sf::Color edge, sf::Color fill) { // rectangle centred on c; th > 0 grows outward, th < 0 inward
+sf::RectangleShape r(half * 2.f); r.setOrigin(half); r.setPosition(c); r.setFillColor(fill); r.setOutlineThickness(th); r.setOutlineColor(edge); w.draw(r);
+}
+float tagBox(sf::RenderWindow& w, const sf::Font& f, const std::string& s, float cx, float top, unsigned sz, sf::Color tc, sf::Color bc, float maxW) { // bordered tag with the text split in two lines when wider than maxW; returns its height
+std::string l1 = s, l2; sf::Text t(s, f, sz);
+if (t.getLocalBounds().width > maxW) { size_t best = std::string::npos, mid = s.size() / 2; for (size_t i = 0; i < s.size(); i++) if (s[i] == ' ') { int di = (int)i - (int)mid, db = 0; if (di < 0) di = -di; if (best != std::string::npos) { db = (int)best - (int)mid; if (db < 0) db = -db; } if (best == std::string::npos || di < db) best = i; } if (best != std::string::npos) { l1 = s.substr(0, best); l2 = s.substr(best + 1); } }
+sf::Text a(l1, f, sz), b(l2, f, sz); float wa = a.getLocalBounds().width, wb = 0.f; if (!l2.empty()) wb = b.getLocalBounds().width;
+float tw = wa; if (wb > tw) tw = wb; float ls = (float)sz + 3.f; int n = 1; if (!l2.empty()) n = 2;
+float bw = std::floor(tw + 10.f), bh = ls * (float)n + 5.f; float x0 = std::floor(cx - bw / 2.f);
+drawBox(w, sf::FloatRect(x0, top, bw, bh), MapTheme::TagFill, bc);
+a.setFillColor(tc); a.setPosition(std::floor(cx - wa / 2.f - a.getLocalBounds().left), std::floor(top + 3.f - (float)sz * 0.12f)); w.draw(a);
+if (n == 2) { b.setFillColor(tc); b.setPosition(std::floor(cx - wb / 2.f - b.getLocalBounds().left), std::floor(top + 3.f + ls - (float)sz * 0.12f)); w.draw(b); }
+return bh;
+}
+bool passEnds(const Level& L, int ra, int rb, sf::Vector2f hf, sf::Vector2f& p0, sf::Vector2f& p1) { // where the corridor between two room boxes leaves one and enters the other
+sf::Vector2f a = roomPos(L, ra), b = roomPos(L, rb), d = b - a; float tx = 1e9f, ty = 1e9f;
+if (std::fabs(d.x) > 0.01f) tx = hf.x / std::fabs(d.x);
+if (std::fabs(d.y) > 0.01f) ty = hf.y / std::fabs(d.y);
+float t = tx; if (ty < t) t = ty;
+if (t * 2.f >= 0.97f) return false; // boxes touch: no corridor to draw
+p0 = a + d * t; p1 = b - d * t; return true;
+}
+int guardNext(const Level& L, int gi, const GuardRuntime& g, int tick) { // the next room the guard walks to, or -1
+if (g.mode == GM_PATROL) {
+const CircularList<int>& lp = L.guards[gi].loop; int n = lp.size(); if (n < 2) return -1;
+for (int k = 1; k <= n; k++) { int r = lp.at(tick + k + g.phase); if (r != g.room) return r; } // skip pauses
+return -1;
+}
+if (g.pathPos + 1 < g.pathLen) return g.path[g.pathPos + 1];
+return -1;
+}
+}
+sf::Vector2f roomHalf(const Level& L) { // 72x42 at most; shrinks until no two rooms come closer than 22px
+float hw = 72.f, hh = 42.f;
+while (hw > 40.f) {
+bool ok = true;
+for (int a = 0; a < L.nRooms && ok; a++) for (int b = a + 1; b < L.nRooms && ok; b++) {
+float dx = std::fabs((float)(L.rooms[a].x - L.rooms[b].x)), dy = std::fabs((float)(L.rooms[a].y - L.rooms[b].y));
+if (dx < 2.f * hw + 22.f && dy < 2.f * hh + 22.f) ok = false; // too close on both axes
+}
+if (ok) break;
+hw -= 2.f; hh = hw * 0.59f;
+}
+return sf::Vector2f(hw, hh);
+}
+void drawMap(sf::RenderWindow& w, const sf::Font& f, const Level& L, const GameState& prev, const GameState& cur, float alpha, const sf::Font* mono) {
+const sf::Font* mp = &f; if (mono != NULL) mp = mono; const sf::Font& mf = *mp; // tag font
+sf::Vector2f hf = roomHalf(L); const float PW = 8.f; // PW = half width of a corridor
+LineBatch walls; LineBatch vents; sf::Color wallC = Theme::RoomOutline;
+for (int r = 0; r < L.nRooms; r++) for (LNode<Edge>* n = L.adj[r].head(); n != NULL; n = n->next) { // corridor floors, walls and vents
+if (n->data.to < r) continue; // each corridor once
+sf::Vector2f p0, p1; if (!passEnds(L, r, n->data.to, hf, p0, p1)) continue;
+sf::Vector2f u = unitOf(p1 - p0), nm(-u.y, u.x); float len = std::sqrt((p1.x - p0.x) * (p1.x - p0.x) + (p1.y - p0.y) * (p1.y - p0.y));
+if (n->data.kind == E_VENT) { // thin dashed cyan line with a grate in the middle
+for (float s = 0.f; s < len; s += 10.f) { float e = s + 5.f; if (e > len) e = len; vents.seg(p0.x + u.x * s, p0.y + u.y * s, p0.x + u.x * e, p0.y + u.y * e, Theme::Vent); }
+continue;
+}
+sf::Vector2f q0 = p0 - u * 14.f, q1 = p1 + u * 14.f; // run on into the rooms, which are drawn over the ends
+quad(w, (q0 + q1) / 2.f, len + 28.f, PW * 2.f, std::atan2(u.y, u.x) * DEG, Theme::RoomFill); // floor
+walls.seg(q0.x + nm.x * PW, q0.y + nm.y * PW, q1.x + nm.x * PW, q1.y + nm.y * PW, wallC); walls.seg(q0.x - nm.x * PW, q0.y - nm.y * PW, q1.x - nm.x * PW, q1.y - nm.y * PW, wallC);
+}
+w.draw(walls.va); w.draw(vents.va);
+bool camTint[MAX_ROOMS]; int guardAt[MAX_ROOMS]; for (int r = 0; r < L.nRooms; r++) { camTint[r] = false; guardAt[r] = 0; }
+for (int i = 0; i < L.nGuards; i++) guardAt[cur.g[i].room]++;
+bool camOff = cur.tick < cur.empUntil; // cameras are off while the EMP runs
+int camView[MAX_CAMERAS]; for (int c = 0; c < L.nCameras; c++) { camView[c] = -1; const CameraDef& cd = L.cameras[c]; if (cd.nViews <= 0) continue; int dw = cd.dwell; if (dw < 1) dw = 1; camView[c] = (cur.tick / dw) % cd.nViews; if (!camOff) for (int k = 0; k < cd.viewCount[camView[c]]; k++) camTint[cd.viewRooms[camView[c]][k]] = true; }
+LineBatch rb; LineBatch fb; sf::Color dc = Theme::RoomOutline; dc.a = 90; // all room walls in one batch, and faint furniture in another
+for (int r = 0; r < L.nRooms; r++) { // rooms: fill, double wall, danger tint
+sf::Vector2f c = roomPos(L, r); sf::Color inner = Theme::RoomOutline; inner.a = 150;
+if (L.rooms[r].type == R_START) inner = Theme::StartOutline; else if (L.rooms[r].type == R_VAULT) inner = MapTheme::Gold; else if (L.rooms[r].type == R_EXIT) inner = Theme::ExitOutline;
+boxOutline(w, c, hf, 0.f, wallC, Theme::RoomFill);
+rb.rect(c.x - hf.x + 0.5f, c.y - hf.y + 0.5f, c.x + hf.x - 0.5f, c.y + hf.y - 0.5f, wallC);
+rb.rect(c.x - hf.x + 4.5f, c.y - hf.y + 4.5f, c.x + hf.x - 4.5f, c.y + hf.y - 4.5f, inner);
+float lx = c.x - hf.x + 15.5f, rx = c.x + hf.x - 15.5f, cy = c.y + 0.5f; int v = r % 3; // furniture by the side walls, three layouts
+if (v == 0) { fb.rect(lx - 4.f, cy - 9.f, lx + 4.f, cy + 9.f, dc); fb.circle(rx, cy, 5.f, dc, 12); }
+else if (v == 1) { fb.rect(lx - 4.f, cy - 11.f, lx + 4.f, cy - 3.f, dc); fb.rect(lx - 4.f, cy + 3.f, lx + 4.f, cy + 11.f, dc); fb.rect(rx - 5.f, cy - 9.f, rx + 5.f, cy + 9.f, dc); }
+else { fb.circle(lx, cy, 5.f, dc, 12); fb.rect(rx - 5.f, cy - 8.f, rx + 5.f, cy + 8.f, dc); fb.seg(rx - 5.f, cy, rx + 5.f, cy, dc); }
+}
+w.draw(rb.va); w.draw(fb.va);
+for (int r = 0; r < L.nRooms; r++) { sf::Vector2f c = roomPos(L, r); if (guardAt[r] > 0 || camTint[r]) boxOutline(w, c, hf, 0.f, sf::Color::Transparent, Theme::Danger); } // watched rooms
+for (int r = 0; r < L.nRooms; r++) for (LNode<Edge>* n = L.adj[r].head(); n != NULL; n = n->next) { // doorways cut into the walls, then door boxes
+if (n->data.to < r || n->data.kind == E_VENT) continue;
+sf::Vector2f p0, p1; if (!passEnds(L, r, n->data.to, hf, p0, p1)) continue;
+sf::Vector2f u = unitOf(p1 - p0); float ang = std::atan2(u.y, u.x) * DEG;
+quad(w, p0 - u * 4.f, 14.f, PW * 2.f - 3.f, ang, Theme::RoomFill); quad(w, p1 + u * 4.f, 14.f, PW * 2.f - 3.f, ang, Theme::RoomFill); // opening in each room wall
+sf::Vector2f mid = (p0 + p1) / 2.f; float gap = std::sqrt((p1.x - p0.x) * (p1.x - p0.x) + (p1.y - p0.y) * (p1.y - p0.y)); float hs = 6.f; if (gap < 22.f) hs = 4.f;
+bool locked = n->data.kind == E_LOCKED; sf::Color ec = Theme::Door, fc = sf::Color(30, 16, 44); if (locked) { ec = Theme::Locked; fc = sf::Color(110, 28, 54); }
+boxOutline(w, mid, sf::Vector2f(hs, hs), -1.f, ec, fc); xMark(w, mid, hs - 3.f, 1.f, ec);
+}
+for (int c = 0; c < L.nCameras; c++) { // camera cones: from an icon above the covered rooms toward each of them
+const CameraDef& cd = L.cameras[c]; int v = camView[c]; if (v < 0) continue;
+float sx = 0.f, miny = 1e9f; int cnt = 0;
+for (int k = 0; k < cd.viewCount[v]; k++) { sf::Vector2f p = roomPos(L, cd.viewRooms[v][k]); sx += p.x; if (p.y < miny) miny = p.y; cnt++; }
+if (cnt == 0) continue;
+sf::Vector2f ic(sx / (float)cnt, miny - hf.y - 28.f); if (ic.y < (float)Theme::TOP_H + 12.f) ic.y = (float)Theme::TOP_H + 12.f;
+sf::Color tc = Theme::Camera; tc.a = 58; sf::Color ec = Theme::Camera; ec.a = 130; sf::Color ic2 = Theme::Camera;
+if (camOff) { tc.a = 22; ec.a = 50; ic2 = Theme::TextDim; }
+float firstAng = 1.5707963f;
+for (int k = 0; k < cd.viewCount[v]; k++) {
+sf::Vector2f to = roomPos(L, cd.viewRooms[v][k]) - ic; float len = std::sqrt(to.x * to.x + to.y * to.y); if (len < 1.f) continue;
+float ang = std::atan2(to.y, to.x); if (k == 0) firstAng = ang;
+sector(w, ic, ang, 0.40f, len + hf.y * 0.7f, tc, ec);
+}
+quad(w, ic, 14.f, 9.f, firstAng * DEG, ic2); quad(w, ic + sf::Vector2f(std::cos(firstAng), std::sin(firstAng)) * 8.f, 4.f, 5.f, firstAng * DEG, ic2); // camera body and lens
+if (!camOff) { // thin ring that fills as this view's dwell time runs out
+int dwell = cd.dwell; if (dwell < 1) dwell = 1;
+float prog = ((float)(cur.tick % dwell) + alpha) / (float)dwell; if (prog > 1.f) prog = 1.f;
+int segs = (int)(prog * 36.f + 0.5f);
+if (segs > 0) { sf::VertexArray ring(sf::TriangleStrip, (size_t)(segs + 1) * 2); const float R0 = 11.5f, R1 = 13.f;
+for (int k = 0; k <= segs; k++) { float a = -1.5707963f + 6.2831853f * prog * (float)k / (float)segs; float cs = std::cos(a), sn = std::sin(a);
+ring[(size_t)k * 2] = sf::Vertex(ic + sf::Vector2f(cs * R0, sn * R0), Theme::Camera); ring[(size_t)k * 2 + 1] = sf::Vertex(ic + sf::Vector2f(cs * R1, sn * R1), Theme::Camera); }
+w.draw(ring); }
+}
+}
+sf::Vector2f gpos[MAX_GUARDS];
+for (int i = 0; i < L.nGuards; i++) { // guard view cones, toward the next room
+sf::Vector2f a = roomPos(L, prev.g[i].room), b = roomPos(L, cur.g[i].room); gpos[i] = a + (b - a) * alpha; sf::Vector2f dir = b - a;
+if (prev.g[i].room == cur.g[i].room) { int nx = guardNext(L, i, cur.g[i], cur.tick); dir = sf::Vector2f(0.f, 0.f); if (nx >= 0) dir = roomPos(L, nx) - b; }
+if (dir.x == 0.f && dir.y == 0.f) continue;
+sf::Color fc = Theme::Guard; fc.a = 78; sf::Color ec = Theme::Guard; ec.a = 170;
+sector(w, gpos[i], std::atan2(dir.y, dir.x), 0.52f, 76.f, fc, ec);
+}
+for (int r = 0; r < L.nRooms; r++) { // tags, markers and icons inside each room
+sf::Vector2f p = roomPos(L, r); std::string nm = upperCase(displayName(L.rooms[r].name));
+unsigned sz = 11; while (sz > 9 && monoWidth(mf, nm, sz) > hf.x * 2.f - 16.f) sz--; // smallest size is 9, after that the tag wraps
+tagBox(w, mf, nm, p.x, p.y - hf.y + 8.f, sz, Theme::Text, Theme::RoomOutline, hf.x * 2.f - 16.f);
+if (L.rooms[r].type == R_START) { // entrance: cyan triangle and tag under the room
+sf::ConvexShape tri(3); tri.setPoint(0, sf::Vector2f(p.x, p.y + hf.y + 5.f)); tri.setPoint(1, sf::Vector2f(p.x - 6.f, p.y + hf.y + 15.f)); tri.setPoint(2, sf::Vector2f(p.x + 6.f, p.y + hf.y + 15.f)); tri.setFillColor(Theme::Cyan); w.draw(tri);
+tagBox(w, mf, "ENTRANCE", p.x, p.y + hf.y + 20.f, 10, Theme::Cyan, Theme::RoomOutline, 200.f);
+}
+if (L.rooms[r].type == R_EXIT) drawMono(w, mf, "EXIT", p.x - monoWidth(mf, "EXIT", 10) / 2.f, p.y + hf.y - 20.f, 10, Theme::ExitOutline);
+if (L.rooms[r].type == R_VAULT) { // loot glyphs: gold diamonds until the vault is cracked
+for (int k = -1; k <= 1; k++) { sf::ConvexShape dm(4); sf::Vector2f c(p.x + 16.f * (float)k, p.y + hf.y - 15.f); dm.setPoint(0, c + sf::Vector2f(0.f, -6.f)); dm.setPoint(1, c + sf::Vector2f(6.f, 0.f)); dm.setPoint(2, c + sf::Vector2f(0.f, 6.f)); dm.setPoint(3, c + sf::Vector2f(-6.f, 0.f));
+if (cur.p.cracked == 0) dm.setFillColor(sf::Color(240, 190, 60, 90)); else dm.setFillColor(sf::Color::Transparent);
+dm.setOutlineThickness(1.f); dm.setOutlineColor(MapTheme::Gold); w.draw(dm); }
+}
+float kx = p.x - hf.x + 10.f; // key tiles, bottom left
+for (int k = 0; k < L.nKeys; k++) {
+if (L.keys[k].room != r) continue;
+if ((cur.p.keyMask & (1 << (L.keys[k].keyId - 1))) != 0) continue; // already picked up
+sf::RectangleShape kb(sf::Vector2f(14.f, 12.f)); kb.setPosition(kx, p.y + hf.y - 20.f); kb.setFillColor(Theme::Locked); w.draw(kb);
+sf::Text kt(std::to_string(L.keys[k].keyId), mf, 11); kt.setFillColor(Theme::Bg); kt.setPosition(std::floor(kx + 7.f - kt.getLocalBounds().width / 2.f - kt.getLocalBounds().left), std::floor(p.y + hf.y - 20.f)); w.draw(kt);
+kx += 18.f;
+}
+}
+for (int i = 0; i < L.nItems; i++) { // gadget icons, bottom right of the room
+if ((cur.p.itemsTaken & (1 << i)) != 0) continue; // already taken
+sf::Vector2f p = roomPos(L, L.items[i].room); int slot = 0; // stack several gadgets of one room side by side
+for (int j = 0; j < i; j++) if (L.items[j].room == L.items[i].room && (cur.p.itemsTaken & (1 << j)) == 0) slot++;
+float cx = p.x + hf.x - 16.f - 16.f * (float)slot, cy = p.y + hf.y - 14.f;
+dot(w, sf::Vector2f(cx, cy), 7.f, Theme::Vent);
+std::string ch = "N"; if (L.items[i].type == G_EMP) ch = "E"; else if (L.items[i].type == G_DISGUISE) ch = "D";
+sf::Text gt(ch, mf, 11); gt.setFillColor(Theme::Bg); gt.setPosition(std::floor(cx - gt.getLocalBounds().width / 2.f - gt.getLocalBounds().left), std::floor(cy - 8.f)); w.draw(gt);
+}
+for (int i = 0; i < L.nGuards; i++) { dot(w, gpos[i], 8.f, Theme::Bg); dot(w, gpos[i], 6.5f, Theme::Guard); } // guards: solid pink-red dots
+sf::Vector2f pp = roomPos(L, prev.p.room) + (roomPos(L, cur.p.room) - roomPos(L, prev.p.room)) * alpha; // the player
+if (cur.p.transitLeft > 0) pp = (roomPos(L, cur.p.room) + roomPos(L, cur.p.transitTo)) / 2.f; // in a vent: halfway, faded
+if (cur.p.transitLeft == 0) { sf::Color rc = Theme::Cyan; rc.a = 200; boxOutline(w, roomPos(L, cur.p.room), hf - sf::Vector2f(1.f, 1.f), 1.f, rc, sf::Color::Transparent); } // player room gets a cyan wall
+sf::Color pc = Theme::Player; if (cur.p.transitLeft > 0) pc.a = 110;
+dot(w, pp, 9.f, Theme::Bg); dot(w, pp, 7.f, pc);
+}
+
+// ---- game screen furniture ----
+sf::FloatRect backButtonRect() { return sf::FloatRect(1158.f, 14.f, 98.f, 32.f); }
+void drawBox(sf::RenderWindow& w, sf::FloatRect r, sf::Color fill, sf::Color border) {
+sf::RectangleShape b(sf::Vector2f(r.width - 2.f, r.height - 2.f)); b.setPosition(r.left + 1.f, r.top + 1.f); b.setFillColor(fill); b.setOutlineThickness(1.f); b.setOutlineColor(border); w.draw(b);
+}
+float monoWidth(const sf::Font& f, const std::string& s, unsigned size) { sf::Text t(s, f, size); return t.getLocalBounds().left + t.getLocalBounds().width; }
+float drawMono(sf::RenderWindow& w, const sf::Font& f, const std::string& s, float x, float y, unsigned size, sf::Color c) {
+sf::Text t(s, f, size); t.setFillColor(c); t.setPosition(std::floor(x), std::floor(y)); w.draw(t); return t.getLocalBounds().left + t.getLocalBounds().width;
+}
+void drawGameBar(sf::RenderWindow& w, const App& app, const std::string& title, const std::string& word, const std::string& right, int alert) {
+drawBox(w, sf::FloatRect(0.f, 0.f, (float)Theme::WIN_W, (float)Theme::TOP_H), Theme::TopBarFill, Theme::PanelBorder);
+std::string full = upperCase(title) + " \xE2\x80\x94 " + word; // title as written in the level file, then an em dash
+sf::Text ti(sf::String::fromUtf8(full.begin(), full.end()), app.display, 27); ti.setFillColor(Theme::Text); sf::FloatRect tb = ti.getLocalBounds();
+ti.setPosition(24.f, std::floor((float)Theme::TOP_H / 2.f - tb.height / 2.f - tb.top)); w.draw(ti);
+float x = backButtonRect().left - 20.f; // everything else sits left of BACK, right to left
+if (!right.empty()) { float rw = monoWidth(app.mono, right, 14); x -= rw; drawMono(w, app.mono, right, x, 22.f, 14, Theme::Label); x -= 24.f; }
+if (alert >= 0) { // three alert segments, filled up to the alert level
+const float SW = 24.f, SH = 14.f, GAP = 4.f; x -= 3.f * SW + 2.f * GAP;
+for (int i = 0; i < 3; i++) {
+sf::RectangleShape seg(sf::Vector2f(SW, SH)); seg.setPosition(x + (float)i * (SW + GAP), 23.f);
+if (i < alert) seg.setFillColor(MapTheme::Danger); else { seg.setFillColor(sf::Color::Transparent); seg.setOutlineThickness(-1.f); seg.setOutlineColor(Theme::ButtonBorder); }
+w.draw(seg);
+}
+float lw = monoWidth(app.mono, "ALERT", 14); drawMono(w, app.mono, "ALERT", x - 10.f - lw, 22.f, 14, Theme::Label);
+}
+}
+void drawControlPanel(sf::RenderWindow& w, const App& app, sf::FloatRect r, const std::string& heading) {
+drawBox(w, r, Theme::Panel, Theme::PanelBorder);
+drawMono(w, app.mono, heading, r.left + 16.f, r.top + 14.f, 13, Theme::Label);
+sf::RectangleShape rule(sf::Vector2f(r.width - 32.f, 1.f)); rule.setPosition(r.left + 16.f, r.top + 38.f); rule.setFillColor(Theme::PanelBorder); w.draw(rule);
+}
+int Timeline::tickAt(float mx) const { int t = (int)std::floor((mx - cellsX()) / cellW()); if (t < 0) t = 0; if (t > maxT) t = maxT; return t; }
+bool Timeline::handle(const sf::Event& e, int& value) {
+if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left && r.contains((float)e.mouseButton.x, (float)e.mouseButton.y)) { dragging = true; int t = tickAt((float)e.mouseButton.x); if (t == value) return false; value = t; return true; }
+if (e.type == sf::Event::MouseButtonReleased && e.mouseButton.button == sf::Mouse::Left) { dragging = false; return false; }
+if (e.type == sf::Event::MouseMoved && dragging) { int t = tickAt((float)e.mouseMove.x); if (t == value) return false; value = t; return true; }
+return false;
+}
+void Timeline::draw(sf::RenderWindow& w, const App& app, int value, const bool* bad) const {
+drawBox(w, r, MapTheme::InfoFill, Theme::PanelBorder);
+drawMono(w, app.mono, "TICK: " + std::to_string(value) + " / " + std::to_string(maxT), r.left + 16.f, r.top + r.height / 2.f - 9.f, 14, Theme::Label);
+float cw = cellW(), x0 = cellsX(), cy = r.top + r.height / 2.f; float ch = 12.f; // cell height
+for (int t = 0; t <= maxT; t++) {
+float cx0 = std::floor(x0 + (float)t * cw), cx1 = std::floor(x0 + (float)(t + 1) * cw); sf::RectangleShape c(sf::Vector2f(cx1 - cx0 - 2.f, ch)); c.setPosition(cx0, cy - ch / 2.f); // snapped to whole pixels so every cell is the same width
+bool unsafe = false; if (bad != NULL && t < TICK_CAP && bad[t]) unsafe = true;
+if (unsafe) { c.setFillColor(MapTheme::Danger); c.setOutlineThickness(-1.f); c.setOutlineColor(MapTheme::Danger); }
+else if (t <= value) { c.setFillColor(Theme::Cyan); c.setOutlineThickness(-1.f); c.setOutlineColor(Theme::Cyan); }
+else { c.setFillColor(sf::Color::Transparent); c.setOutlineThickness(-1.f); c.setOutlineColor(Theme::ButtonBorder); }
+w.draw(c);
+}
+sf::RectangleShape mk(sf::Vector2f(4.f, 24.f)); mk.setPosition(std::floor(x0 + (float)value * cw + (cw - 2.f) / 2.f - 2.f), cy - 12.f); mk.setFillColor(Theme::Cyan); mk.setOutlineThickness(1.f); mk.setOutlineColor(Theme::Bg); w.draw(mk); // scrubber handle
 }
