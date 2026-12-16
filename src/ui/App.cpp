@@ -15,6 +15,7 @@ screens[SC_BOARD] = makeBoardScreen(*this);
 screens[SC_REPLAY] = makeReplayScreen(*this);
 screens[SC_BENCH] = makeBenchScreen(*this);
 screens[SC_CHIEF] = makeChiefScreen(*this);
+screens[SC_ADMIN] = makeAdminScreen(*this);
 current = SC_LOGIN;
 }
 void App::go(int id) {
