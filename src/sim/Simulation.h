@@ -128,3 +128,9 @@ void advanceGuard(const Level& lv, int guardIndex,
                   GuardRuntime& guard, int now);
 void hearNoise(const Level& lv, int guardIndex,
                GuardRuntime& guard, int now, int noiseRoom);
+
+// Security Chief helpers (guide section 14 step 6). Test-build stand-in until M2 adds them.
+#include "core/Planner.h"
+struct ChiefResult { bool aiWins; Plan plan; int costToBeat; };
+bool validateLoop(const Level& lv, int guardIndex, std::string& err);
+ChiefResult testDesign(const Level& lv);
