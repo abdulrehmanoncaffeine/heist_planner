@@ -5,6 +5,7 @@
 #include "ui/Widgets.h"
 #include "ui/ScreenKit.h"
 #include "core/Level.h"
+#include "sim/Chief.h"
 #include <cmath>
 #include <cstdio>
 #include <string>
