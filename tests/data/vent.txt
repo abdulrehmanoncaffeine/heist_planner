@@ -1,0 +1,23 @@
+# Vent: a camera watches room 1 at every tick, so the only safe way from Start to Hub is the 2-tick vent.
+LEVEL Vent_Test
+MAXTICKS 30
+CRACK 1
+ROOMS 5
+0 Start START 100 300
+1 Mid NORMAL 250 200
+2 Hub NORMAL 250 400
+3 Vault VAULT 400 300
+4 Roof EXIT 550 300
+EDGES 5
+0 1 DOOR 1 0 0 0
+1 2 DOOR 1 0 0 0
+0 2 VENT 2 0 1 0
+2 3 DOOR 1 0 0 0
+3 4 DOOR 1 0 0 0
+GUARDS 0
+CAMERAS 1
+0 1 1 1 1
+KEYS 0
+ITEMS 0
+LOOT 0 0
+END
