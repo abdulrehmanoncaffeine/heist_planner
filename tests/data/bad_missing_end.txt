@@ -1,0 +1,27 @@
+# Tutorial: Quiet Night. One guard, six rooms, no gadgets.
+LEVEL Tutorial_Quiet_Night
+MAXTICKS 40
+CRACK 1
+ROOMS 6
+0 Lobby START 120 360
+1 Hall NORMAL 330 360
+2 Office NORMAL 330 200
+3 Vault VAULT 540 200
+4 Server NORMAL 540 360
+5 Roof EXIT 750 200
+EDGES 6
+0 1 DOOR 1 0 0 0
+1 2 DOOR 1 0 0 0
+1 4 DOOR 1 0 0 0
+2 3 DOOR 1 0 0 0
+4 3 DOOR 1 0 0 0
+3 5 DOOR 1 0 0 0
+GUARDS 1
+0 6 1 1 2 2 1 4
+CAMERAS 0
+KEYS 0
+ITEMS 0
+LOOT 3 8
+Gold_Bars 290 6
+Cash_Bundles 150 3
+Diamonds 250 2
