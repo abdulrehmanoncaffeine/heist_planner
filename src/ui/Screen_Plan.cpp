@@ -4,6 +4,7 @@
 #include "ui/Widgets.h"
 #include "ui/Theme.h"
 #include "ds/ArrayStack.h"
+#include "systems/Loot.h"
 #include <cmath>
 #include <string>
 enum RouteId { R_STEALTH, R_BFS, R_DIJ, R_MINE, R_COUNT }; // the four routes the screen can show
@@ -36,6 +37,7 @@ static sf::Color shade(sf::Color c, float f, sf::Uint8 a) { return sf::Color((sf
 class PlanScreen : public Screen {
 App& app; RouteView rv[R_COUNT]; int sel = R_STEALTH; bool drawing = false, compared = false; // sel = route shown in the strip, used by Run
 ArrayStack<PlanStep> undoSt, redoSt; std::string msg; bool msgErr = false; // undo mirrors the steps; redo holds undone steps
+bool pick[MAX_LOOT]; int bagValue = 0, bagWeight = 0; LootResult res[2]; bool haveRes[2] = { false, false }; std::string lootMsg; Button bGreedy, bExact; // loot: checked items, running totals, last greedy/exact result
 Slider scrub; Button bAuto, bCompare, bRun, bDraw, bWait, bCrack, bUndo, bRedo, bBack, bSel[R_COUNT];
 public:
 PlanScreen(App& a) : app(a), undoSt(MAX_TICKS + 4), redoSt(MAX_TICKS + 4) {
@@ -46,8 +48,22 @@ bUndo.init(app.font, "Undo", x, 220.f, bw, bh); bRedo.init(app.font, "Redo", x +
 const char* names[R_COUNT] = { "Stealth", "BFS", "Dijkstra", "Mine" };
 for (int i = 0; i < R_COUNT; i++) bSel[i].init(app.font, names[i], 24.f + i * 90.f, 668.f, 84.f, 30.f);
 scrub.init(x, 104.f, (float)Theme::PANEL_W - 20.f, 0, 1);
+bGreedy.init(app.font, "Greedy", x + 110.f, 0.f, 100.f, 26.f); bExact.init(app.font, "Exact", x + 220.f, 0.f, 100.f, 26.f); // y is set when the panel is laid out
+for (int i = 0; i < MAX_LOOT; i++) pick[i] = false;
+}
+float rowH() const { int n = app.level.nLoot; if (n <= 3) return 18.f; return 54.f / (float)n; } // rows shrink so a long list still fits
+float tableY() const { return 498.f + rowH() * (float)app.level.nLoot + 6.f; } // buttons sit under the item rows
+void totals() { bagValue = 0; bagWeight = 0; for (int i = 0; i < app.level.nLoot; i++) if (pick[i]) { bagValue += app.level.loot[i].value; bagWeight += app.level.loot[i].weight; } app.lootValue = bagValue; } // the bag value feeds the simulation
+void applyLoot(const LootResult& r, int which) { for (int i = 0; i < MAX_LOOT; i++) pick[i] = false; for (int i = 0; i < app.level.nLoot; i++) pick[i] = r.take[i]; res[which] = r; haveRes[which] = true; lootMsg = ""; totals(); }
+void runLoot(int which) { if (app.level.nLoot == 0) return; if (which == 0) applyLoot(lootGreedy(app.level), 0); else applyLoot(lootExact(app.level), 1); }
+void clickLoot(float mx, float my) { // click on a row toggles it unless the bag would overflow
+float h = rowH(); for (int i = 0; i < app.level.nLoot; i++) { float y = 498.f + h * (float)i; if (mx < (float)Theme::PANEL_X || mx > (float)(Theme::PANEL_X + Theme::PANEL_W - 20) || my < y || my >= y + h) continue;
+if (!pick[i] && bagWeight + app.level.loot[i].weight > app.level.bagCapacity) { lootMsg = "That would go over the bag capacity."; return; }
+pick[i] = !pick[i]; lootMsg = ""; totals(); return; }
 }
 void onEnter() override {
+runLoot(1); if (app.level.nLoot == 0) { for (int i = 0; i < MAX_LOOT; i++) pick[i] = false; haveRes[0] = haveRes[1] = false; lootMsg = ""; totals(); } // default bag is the best one; set before the simulation reads lootValue
+haveRes[0] = false; lootMsg = "";
 app.sim.reset(app.level, app.lootValue); app.sim.refreshForecast(); app.dm.build(app.level, app.sim, 0); // danger map from tick 0
 for (int i = 0; i < R_COUNT; i++) { rv[i].have = false; rv[i].plan.ok = false; rv[i].plan.nSteps = 0; rv[i].plan.endTick = 0; rv[i].plan.totalCost = 0; walk(rv[i]); }
 undoSt.clear(); redoSt.clear(); drawing = false; compared = false; sel = R_STEALTH; msg = ""; msgErr = false;
@@ -140,6 +156,10 @@ if (bUndo.clicked(e)) { undo(); return; }
 if (bRedo.clicked(e)) { redo(); return; }
 if (bRun.clicked(e)) { app.plan = rv[sel].plan; app.plan.ok = true; app.havePlan = true; app.go(SC_RUN); return; }
 if (bBack.clicked(e)) { app.back(); return; }
+bGreedy.box.setPosition(bGreedy.box.getPosition().x, tableY()); bGreedy.label.setPosition(bGreedy.box.getPosition().x + 12.f, tableY() + 1.f); bExact.box.setPosition(bExact.box.getPosition().x, tableY()); bExact.label.setPosition(bExact.box.getPosition().x + 12.f, tableY() + 1.f);
+if (app.level.nLoot > 0 && bGreedy.clicked(e)) { runLoot(0); return; }
+if (app.level.nLoot > 0 && bExact.clicked(e)) { runLoot(1); return; }
+if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left && e.mouseButton.x >= Theme::PANEL_X && e.mouseButton.y > 452 && e.mouseButton.y < Theme::MAP_BOTTOM) { clickLoot((float)e.mouseButton.x, (float)e.mouseButton.y); return; }
 for (int i = 0; i < R_COUNT; i++) if (bSel[i].clicked(e)) { sel = i; return; }
 if (e.type == sf::Event::KeyPressed && e.key.control) { // Ctrl+Z undo, Ctrl+Y redo
 if (e.key.code == sf::Keyboard::Z) undo(); else if (e.key.code == sf::Keyboard::Y) redo();
@@ -204,7 +224,39 @@ drawText(w, app.font, line, x + 28.f, y, 16, tc); y += 28.f;
 }
 if (rv[R_MINE].have && rv[R_MINE].plan.nSteps > 0) { drawText(w, app.font, std::to_string(rv[R_MINE].plan.nSteps) + " steps, cost " + std::to_string(rv[R_MINE].plan.totalCost), x + 28.f, y - 6.f, Theme::SIZE_SMALL, Theme::TextDim); y += 18.f; }
 if (msg.size() > 0) { sf::Color mc = Theme::TextDim; if (msgErr) mc = Theme::Guard; drawText(w, app.font, msg, x, y + 6.f, 16, mc); }
-sf::RectangleShape div(sf::Vector2f((float)Theme::PANEL_W - 20.f, 1.f)); div.setPosition(x, 452.f); div.setFillColor(Theme::BoxOutline); w.draw(div); // below: loot panel area
+sf::RectangleShape div(sf::Vector2f((float)Theme::PANEL_W - 20.f, 1.f)); div.setPosition(x, 452.f); div.setFillColor(Theme::BoxOutline); w.draw(div); // below: loot panel
+drawLoot(w);
+}
+static std::string ms3(double ms) { long long v = (long long)(ms * 1000.0 + 0.5); std::string f = std::to_string(v % 1000); while (f.size() < 3) f = "0" + f; return std::to_string(v / 1000) + "." + f; } // milliseconds with 3 decimals
+void drawLoot(sf::RenderWindow& w) {
+const Level& L = app.level; float x = (float)Theme::PANEL_X, fw = (float)Theme::PANEL_W - 20.f;
+drawText(w, app.bold, "Loot", x, 458.f, Theme::SIZE_BODY, Theme::Text);
+if (L.nLoot == 0) { drawText(w, app.font, "No loot in this level.", x, 486.f, 16, Theme::TextDim); return; }
+std::string wt = "Weight " + std::to_string(bagWeight) + " / " + std::to_string(L.bagCapacity); sf::Text wtx(wt, app.font, 16);
+if (lootMsg.size() > 0) { sf::Text mt(lootMsg, app.font, 14); drawText(w, app.font, lootMsg, x + fw - mt.getLocalBounds().width, 462.f, 14, Theme::Guard); } // refusal replaces the weight label
+else drawText(w, app.font, wt, x + fw - wtx.getLocalBounds().width, 460.f, 16, Theme::TextDim);
+sf::RectangleShape tr(sf::Vector2f(fw, 8.f)); tr.setPosition(x, 484.f); tr.setFillColor(Theme::BoxOutline); w.draw(tr); // meter track
+float fr = 0.f; if (L.bagCapacity > 0) fr = (float)bagWeight / (float)L.bagCapacity; if (fr > 1.f) fr = 1.f;
+sf::RectangleShape fl(sf::Vector2f(fw * fr, 8.f)); fl.setPosition(x, 484.f); fl.setFillColor(Theme::VaultOutline); w.draw(fl);
+float h = rowH(); unsigned fs = 16; if (h < 18.f) fs = 13;
+for (int i = 0; i < L.nLoot; i++) {
+float y = 498.f + h * (float)i; float bs = 12.f; if (h < 14.f) bs = 9.f;
+sf::RectangleShape cb(sf::Vector2f(bs, bs)); cb.setPosition(x + 1.f, y + h / 2.f - bs / 2.f); cb.setFillColor(Theme::Panel); cb.setOutlineThickness(1.f); cb.setOutlineColor(Theme::TextDim); w.draw(cb);
+if (pick[i]) { sf::RectangleShape in(sf::Vector2f(bs - 4.f, bs - 4.f)); in.setPosition(x + 3.f, y + h / 2.f - bs / 2.f + 2.f); in.setFillColor(Theme::Text); w.draw(in); }
+drawText(w, app.font, displayName(L.loot[i].name), x + 24.f, y, fs, Theme::Text);
+drawText(w, app.font, "value " + std::to_string(L.loot[i].value) + "   weight " + std::to_string(L.loot[i].weight), x + 160.f, y, fs, Theme::TextDim);
+}
+float ty = tableY(); bGreedy.draw(w); bExact.draw(w);
+{ // 3-column table: label, Greedy, Exact
+const char* lab[4] = { "Value", "Weight", "Steps", "Time (ms)" }; float cy = ty + 29.f;
+for (int r = 0; r < 4; r++) {
+drawText(w, app.font, lab[r], x, cy, 13, Theme::TextDim);
+for (int c = 0; c < 2; c++) { if (!haveRes[c]) continue; const LootResult& q = res[c]; std::string v;
+if (r == 0) v = std::to_string(q.value); else if (r == 1) v = std::to_string(q.weight); else if (r == 2) v = std::to_string(q.steps); else v = ms3(q.ms);
+drawText(w, app.font, v, x + 110.f + 110.f * (float)c + 12.f, cy, 13, Theme::Text); }
+cy += 15.f;
+}
+}
 }
 void drawStrip(sf::RenderWindow& w) { // bottom: route selector and one cell per tick
 for (int i = 0; i < R_COUNT; i++) { bSel[i].draw(w); if (i == sel && bSel[i].enabled) { sf::RectangleShape o(bSel[i].box.getSize()); o.setPosition(bSel[i].box.getPosition()); o.setFillColor(sf::Color::Transparent); o.setOutlineThickness(2.f); o.setOutlineColor(routeColour(i)); w.draw(o); } }
