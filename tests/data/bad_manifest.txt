@@ -1,0 +1,16 @@
+# file expectedLine (the loader must reject the file and its message must say "line N")
+bad_room_ids.txt 7
+bad_two_vaults.txt 5
+bad_dup_edge.txt 19
+bad_vent_noise.txt 15
+bad_door_ticks.txt 14
+bad_loop_not_connected.txt 20
+bad_missing_key.txt 22
+bad_start_guarded.txt 19
+bad_camera_dwell.txt 22
+bad_exit_unreachable.txt 12
+bad_maxticks.txt 3
+bad_not_a_number.txt 13
+bad_position.txt 6
+bad_dup_name.txt 8
+bad_missing_end.txt 27
