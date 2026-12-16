@@ -5,6 +5,7 @@
 void App::init() {
 auth.load("data/users.txt"); board.load("data/scores.txt"); // users and leaderboard from disk
 for (int i = 0; i < SC_COUNT; i++) screens[i] = NULL; // screens are created by the screen files
+screens[SC_PLAN] = makePlanScreen(*this);
 screens[SC_RUN] = makeRunScreen(*this);
 current = SC_LOGIN;
 }
