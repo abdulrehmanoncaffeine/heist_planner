@@ -2,7 +2,13 @@
 #include <SFML/Graphics.hpp>
 #include "ui/App.h"
 #include "ui/Theme.h"
+#include <filesystem>
+static void findProjectRoot() { // IDEs start the game inside the build folder; walk up until assets/ and data/ are found
+namespace fs = std::filesystem; fs::path p = fs::current_path();
+for (int i = 0; i < 4; i++) { if (fs::exists(p / "assets" / "font.ttf") && fs::exists(p / "data" / "levels")) { fs::current_path(p); return; } if (!p.has_parent_path() || p.parent_path() == p) return; p = p.parent_path(); }
+}
 int main() {
+findProjectRoot(); // paths in the code are relative to the project root
 sf::ContextSettings cs; cs.antialiasingLevel = 4; // smoother circles and lines
 sf::RenderWindow win(sf::VideoMode(Theme::WIN_W, Theme::WIN_H), "Heist Planner", sf::Style::Default, cs);
 win.setFramerateLimit(60);
