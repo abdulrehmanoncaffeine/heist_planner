@@ -49,6 +49,14 @@ sf::Vector2f nrm(-d.y / len * 20.f, d.x / len * 20.f); // half width of the beam
 sf::ConvexShape tri(3); tri.setPoint(0, ic); tri.setPoint(1, to + nrm); tri.setPoint(2, to - nrm); tri.setFillColor(tc); w.draw(tri);
 }
 sf::RectangleShape sq(sf::Vector2f(12.f, 12.f)); sq.setOrigin(6.f, 6.f); sq.setPosition(ic); sq.setFillColor(ec); w.draw(sq);
+if (!off) { // thin ring that fills as this view's dwell time runs out
+float prog = ((float)(cur.tick % dwell) + alpha) / (float)dwell; if (prog > 1.f) prog = 1.f;
+int segs = (int)(prog * 36.f + 0.5f);
+if (segs > 0) { sf::VertexArray ring(sf::TriangleStrip, (size_t)(segs + 1) * 2); const float R0 = 10.5f, R1 = 12.f; // 1.5px wide
+for (int k = 0; k <= segs; k++) { float a = -1.5707963f + 6.2831853f * prog * (float)k / (float)segs; float cs = std::cos(a), sn = std::sin(a);
+ring[(size_t)k * 2] = sf::Vertex(ic + sf::Vector2f(cs * R0, sn * R0), Theme::Camera); ring[(size_t)k * 2 + 1] = sf::Vertex(ic + sf::Vector2f(cs * R1, sn * R1), Theme::Camera); }
+w.draw(ring); }
+}
 }
 for (int r = 0; r < L.nRooms; r++) { // key icons, left-bottom of the room
 sf::Vector2f p = roomPos(L, r); float x = p.x - 42.f;
@@ -82,4 +90,16 @@ if (cur.p.transitLeft > 0) pp = lerp(roomPos(L, cur.p.room), roomPos(L, cur.p.tr
 sf::CircleShape me(10.f); me.setOrigin(10.f, 10.f); me.setPosition(pp); me.setFillColor(Theme::Player);
 if (cur.p.transitLeft > 0) me.setFillColor(sf::Color(80, 220, 140, 110));
 w.draw(me);
+}
+void drawAlertBar(sf::RenderWindow& w, const App& app, const std::string& right, int alert) {
+std::string r = app.user.name; if (right.size() > 0) { if (r.size() > 0) r += "    "; r += right; } // same string as drawTopBar, to find where its text starts
+for (size_t i = 0; i < r.size(); i++) if (r[i] >= '1' && r[i] <= '9') r[i] = '0'; // equal-width digits so the bar does not jitter as the tick changes
+sf::Text t(r, app.font, Theme::SIZE_BODY); float left = (float)Theme::WIN_W - 24.f - t.getLocalBounds().width;
+const float SW = 28.f, SH = 14.f, GAP = 4.f; float x = left - 28.f - (3.f * SW + 2.f * GAP); // three segments left of the status text
+sf::Text lab("Alert", app.font, Theme::SIZE_SMALL); lab.setFillColor(Theme::TextDim); lab.setPosition(std::floor(x - 8.f - lab.getLocalBounds().width), 21.f); w.draw(lab);
+for (int i = 0; i < 3; i++) {
+sf::RectangleShape seg(sf::Vector2f(SW, SH)); seg.setPosition(x + (float)i * (SW + GAP), 23.f);
+if (i < alert) seg.setFillColor(Theme::Guard); else { seg.setFillColor(sf::Color::Transparent); seg.setOutlineThickness(-1.5f); seg.setOutlineColor(Theme::BoxOutline); }
+w.draw(seg);
+}
 }

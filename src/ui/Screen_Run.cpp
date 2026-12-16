@@ -2,8 +2,10 @@
 #include "ui/App.h"
 #include "ui/Screens.h"
 #include "ui/Renderer.h"
+#include "ui/Effects.h"
 #include "ui/Widgets.h"
 #include <string>
+#include <cmath>
 const float TICK_LEN = 0.6f; // seconds per tick at 1x speed
 const float END_DELAY = 0.8f; // seconds the final move stays on screen before Result
 const int FEED_LINES = 6; // feed lines shown in the bottom strip
@@ -23,7 +25,7 @@ backBtn.init(app.font, "Back", x, 596.f, 340.f, 40.f);
 void onEnter() override {
 app.sim.reset(app.level, app.lootValue);
 app.frames.clear(); app.frames.push_back(app.sim.st); app.nActs = 0; // frame 0 = start state
-prev = app.sim.st; acc = 0.f; alpha = 1.f; endWait = 0.f; finished = false; playing = false; speedIdx = 1; speed = 1.f;
+prev = app.sim.st; fx.reset(); acc = 0.f; alpha = 1.f; endWait = 0.f; finished = false; playing = false; speedIdx = 1; speed = 1.f;
 manual = !app.havePlan; hasQueued = false; noisePending = false; queued.type = A_WAIT; queued.arg = 0;
 playBtn.setText("Play"); refreshFeed();
 }
@@ -41,6 +43,7 @@ else if (manual) handleKey(e.key.code);
 if (manual && e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left) handleClick((float)e.mouseButton.x, (float)e.mouseButton.y);
 }
 void update(float dt) override {
+fx.update(dt); // effect timers run in real seconds
 if (app.sim.st.status != S_PLAYING) { // run over: finish the last glide, then show Result
 alpha += dt * speed / TICK_LEN; if (alpha > 1.f) alpha = 1.f;
 endWait += dt;
@@ -54,12 +57,15 @@ alpha = acc / TICK_LEN; if (alpha > 1.f) alpha = 1.f;
 }
 void draw(sf::RenderWindow& w) override {
 drawMap(w, app.font, app.level, prev, app.sim.st, alpha);
-drawTopBar(w, app, displayName(app.level.title), "Tick " + std::to_string(app.sim.st.tick) + " / " + std::to_string(app.level.maxTicks));
+fx.draw(w, app.bold, app.level, prev, app.sim.st, alpha); // flash, ripples, question marks over the map
+std::string tickText = "Tick " + std::to_string(app.sim.st.tick) + " / " + std::to_string(app.level.maxTicks);
+drawTopBar(w, app, displayName(app.level.title), tickText); drawAlertBar(w, app, tickText, app.sim.st.alert);
 drawPanel(w); drawFeed(w);
 }
 private:
 App& app;
 Button playBtn, stepBtn, speedBtn[3], backBtn;
+Effects fx; // alert flash and noise ripples
 GameState prev; // state before the last step, for gliding
 float acc = 0.f, alpha = 1.f, speed = 1.f, endWait = 0.f; // acc = time into the current tick
 bool playing = false, finished = false, manual = false;
@@ -80,6 +86,7 @@ if (app.sim.st.status != S_PLAYING || app.nActs >= TICK_CAP) return; // TICK_CAP
 prev = app.sim.st; // snapshot before stepping
 PlayerAction a = nextAction();
 app.sim.step(a); app.acts[app.nActs++] = a; app.frames.push_back(app.sim.st);
+fx.onStep(app.level, prev, app.sim.st); // compare the two snapshots for new effects
 refreshFeed();
 if (app.sim.st.status != S_PLAYING) { playing = false; playBtn.setText("Play"); endWait = 0.f; }
 }
@@ -131,21 +138,45 @@ float x = (float)Theme::PANEL_X, y = 192.f; const float LH = 26.f; // line heigh
 std::string mode = "Following the plan"; if (manual) mode = "Manual control";
 drawText(w, app.bold, mode, x, y, Theme::SIZE_BODY, Theme::Text); y += LH + 4.f;
 drawText(w, app.font, "Next: " + nextText(), x, y, Theme::SIZE_BODY, Theme::Text); y += LH;
-drawText(w, app.font, "EMP " + std::to_string(p.gadget[G_EMP]) + "    Disguise " + std::to_string(p.gadget[G_DISGUISE]) + "    Noise maker " + std::to_string(p.gadget[G_NOISE]), x, y, Theme::SIZE_BODY, Theme::Text); y += LH;
-std::string keys; for (int k = 1; k <= MAX_KEYS; k++) if ((p.keyMask & (1 << (k - 1))) != 0) { if (keys.size() > 0) keys += ", "; keys += std::to_string(k); }
-if (keys.size() == 0) keys = "none";
-drawText(w, app.font, "Keys: " + keys, x, y, Theme::SIZE_BODY, Theme::Text); y += LH;
+drawGadgets(w, x, y); y += 48.f;
+drawKeys(w, x, y); y += 32.f;
 drawText(w, app.font, "Loot in the bag: " + std::to_string(s.lootValue), x, y, Theme::SIZE_BODY, Theme::Text); y += LH;
-sf::Color ac = Theme::Text; if (s.alert > 0) ac = Theme::Guard; // red once a camera has seen the player
-drawText(w, app.font, "Alert " + std::to_string(s.alert) + " / " + std::to_string(ALERT_LIMIT), x, y, Theme::SIZE_BODY, ac); y += LH;
-if (p.disguiseUntil > s.tick) { drawText(w, app.font, "Disguised until tick " + std::to_string(p.disguiseUntil), x, y, Theme::SIZE_BODY, Theme::Text); y += LH; }
-if (s.empUntil > s.tick) { drawText(w, app.font, "Cameras down until tick " + std::to_string(s.empUntil), x, y, Theme::SIZE_BODY, Theme::Text); y += LH; }
+if (p.disguiseUntil > s.tick) { drawText(w, app.font, "Disguised for " + std::to_string(p.disguiseUntil - s.tick) + " ticks", x, y, Theme::SIZE_BODY, Theme::Text); y += LH; }
+if (s.tick < s.empUntil) { drawText(w, app.font, "EMP: " + std::to_string(s.empUntil - s.tick) + " ticks", x, y, Theme::SIZE_BODY, Theme::Vent); y += LH; } // cameras are off
 if (manual) { // controls hint, wrapped by hand to fit the panel
 y += 12.f;
 drawText(w, app.font, "Click a neighbouring room to move.", x, y, Theme::SIZE_SMALL, Theme::TextDim); y += 20.f;
 drawText(w, app.font, "W wait, C crack, 1 EMP, 2 disguise,", x, y, Theme::SIZE_SMALL, Theme::TextDim); y += 20.f;
 drawText(w, app.font, "3 noise. Space plays or pauses.", x, y, Theme::SIZE_SMALL, Theme::TextDim);
 } else drawText(w, app.font, "Space plays or pauses.", x, y + 12.f, Theme::SIZE_SMALL, Theme::TextDim);
+}
+void drawGadgets(sf::RenderWindow& w, float x, float y) { // one icon per gadget type: Vent circle, letter, count
+const char* letter[3] = { "E", "D", "N" }; const char* label[3] = { "EMP", "Disguise", "Noise maker" };
+for (int g = 0; g < 3; g++) {
+int n = app.sim.st.p.gadget[g]; float gx = x + (float)g * 112.f;
+sf::Color fc = Theme::Vent; if (n == 0) fc.a = 80; // none left: faded
+sf::CircleShape c(10.f); c.setOrigin(10.f, 10.f); c.setPosition(gx + 10.f, y + 12.f); c.setFillColor(fc); w.draw(c);
+sf::Text lt(letter[g], app.bold, 14); lt.setFillColor(Theme::Bg); sf::FloatRect lb = lt.getLocalBounds(); lt.setPosition(std::floor(gx + 10.f - lb.width / 2.f - lb.left), std::floor(y + 12.f - 10.f)); w.draw(lt);
+sf::Text ct(sf::String(L"\u00D7") + std::to_string(n), app.font, Theme::SIZE_BODY); ct.setFillColor(Theme::Text); ct.setPosition(gx + 26.f, y + 1.f); w.draw(ct);
+drawText(w, app.font, label[g], gx, y + 26.f, 13, Theme::TextDim);
+}
+}
+void drawKeys(sf::RenderWindow& w, float x, float y) { // one small Locked-colour tile per key in the level; outlined until picked up
+drawText(w, app.font, "Keys", x, y, Theme::SIZE_BODY, Theme::Text);
+if (app.level.nKeys == 0) { drawText(w, app.font, "none in this level", x + 60.f, y + 2.f, Theme::SIZE_SMALL, Theme::TextDim); return; }
+for (int k = 0; k < app.level.nKeys; k++) {
+int id = app.level.keys[k].keyId; bool held = (app.sim.st.p.keyMask & (1 << (id - 1))) != 0;
+sf::RectangleShape r(sf::Vector2f(26.f, 20.f)); r.setPosition(x + 60.f + (float)k * 32.f, y + 3.f);
+sf::Color tc = Theme::Bg;
+if (held) r.setFillColor(Theme::Locked); else { r.setFillColor(sf::Color::Transparent); r.setOutlineThickness(-1.5f); r.setOutlineColor(Theme::BoxOutline); tc = Theme::TextDim; }
+w.draw(r);
+sf::Text t(std::to_string(id), app.bold, 14); t.setFillColor(tc); sf::FloatRect b = t.getLocalBounds(); t.setPosition(std::floor(r.getPosition().x + 13.f - b.width / 2.f - b.left), std::floor(r.getPosition().y + 10.f - 9.f)); w.draw(t);
+}
+}
+std::string fitText(const std::string& s, float maxW) const { // shorten a line with ".." until it fits the column
+sf::Text t(s, app.font, Theme::SIZE_SMALL); if (t.getLocalBounds().width <= maxW) return s;
+std::string o = s; while (o.size() > 1) { o.erase(o.size() - 1); t.setString(o + ".."); if (t.getLocalBounds().width <= maxW) return o + ".."; }
+return o;
 }
 void refreshFeed() { // copy the last lines of the feed; a full dequeue/enqueue cycle leaves the queue unchanged
 int n = app.sim.feed.size(); nFeed = 0;
@@ -159,7 +190,8 @@ sf::RectangleShape line(sf::Vector2f((float)Theme::WIN_W, 1.f)); line.setPositio
 for (int i = 0; i < nFeed; i++) { // two columns of three, read left column first, newest last
 float x = 24.f, y = (float)Theme::STRIP_Y + 6.f + (float)(i % 3) * 20.f;
 if (i >= 3) x = 480.f;
-drawText(w, app.font, feedLines[i], x, y, Theme::SIZE_SMALL, Theme::Text);
+sf::Color fc = Theme::TextDim; if (i == nFeed - 1) fc = Theme::Text; // newest line stands out
+drawText(w, app.font, fitText(feedLines[i], 430.f), x, y, Theme::SIZE_SMALL, fc);
 }
 }
 };
