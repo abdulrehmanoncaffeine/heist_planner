@@ -55,7 +55,7 @@ template <class T, class Less> void mergeRec(T* a, T* tmp, int lo, int hi, Less 
 }
 
 template <class T, class Less> long long mergeSort(T* a, int n, Less less) {
-    if (n < 2 || a == NULL) return 0;
+    if (n < 2 || a == nullptr) return 0;
     T* tmp = new T[n];
     long long cmp = 0;
     mergeRec(a, tmp, 0, n, less, cmp);
@@ -78,7 +78,7 @@ template <class T, class Less> void quickRec(T* a, int lo, int hi, Less less, lo
 }
 
 template <class T, class Less> long long quickSort(T* a, int n, Less less) {
-    if (n < 2 || a == NULL) return 0;
+    if (n < 2 || a == nullptr) return 0;
     long long cmp = 0;
     quickRec(a, 0, n - 1, less, cmp);
     return cmp;
