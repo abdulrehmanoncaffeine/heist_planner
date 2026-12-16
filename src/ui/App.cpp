@@ -10,6 +10,7 @@ screens[SC_RUN] = makeRunScreen(*this);
 screens[SC_LOGIN] = makeLoginScreen(*this);
 screens[SC_MENU] = makeMenuScreen(*this);
 screens[SC_LEVELS] = makeLevelsScreen(*this);
+screens[SC_RESULT] = makeResultScreen(*this);
 current = SC_LOGIN;
 }
 void App::go(int id) {
