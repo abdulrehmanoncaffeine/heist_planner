@@ -66,7 +66,7 @@ drawMap(w, app.font, app.level, prev, app.sim.st, alpha, &app.mono);
 fx.draw(w, app.bold, app.level, prev, app.sim.st, alpha); // flash, ripples, question marks over the map
 tl.draw(w, app, app.sim.st.tick, alertAt); // cells go cyan up to the current tick, red where an alert was raised
 drawPanel(w);
-drawGameBar(w, app, app.level.title, "RUN", "TICK: " + std::to_string(app.sim.st.tick) + " / " + std::to_string(app.level.maxTicks), app.sim.st.alert);
+drawGameBar(w, app, displayName(app.level.title), "RUN", "TICK: " + std::to_string(app.sim.st.tick) + " / " + std::to_string(app.level.maxTicks), app.sim.st.alert);
 backBtn.draw(w);
 }
 private:

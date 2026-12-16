@@ -59,7 +59,7 @@ drawMap(w, app.font, app.level, *pv, cur->data, alpha, &app.mono);
 } else drawMono(w, app.mono, "NO RUN TO REPLAY YET. PLAY A LEVEL FIRST, OR LOAD A SAVED RUN.", 40.f, 90.f, 14, Theme::Label);
 tl.draw(w, app, idx, alertAt); // cyan up to the shown frame, red where an alert was raised
 drawPanel(w);
-drawGameBar(w, app, app.level.title, "REPLAY", "TICK: " + std::to_string(idx) + " / " + last, -1);
+drawGameBar(w, app, displayName(app.level.title), "REPLAY", "TICK: " + std::to_string(idx) + " / " + last, -1);
 backBtn.draw(w);
 }
 private:

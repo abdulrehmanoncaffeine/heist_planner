@@ -296,7 +296,7 @@ if (routeReady(sel)) { drawRoute(w, sel); drawCatch(w, sel, slot); drawMarks(w, 
 const bool* bad = NULL; if (routeReady(sel)) bad = r.bad;
 tl.draw(w, app, scrubT, bad);
 drawPanel(w);
-drawGameBar(w, app, L.title, "PLAN", "", -1); bBack.draw(w);
+drawGameBar(w, app, displayName(L.title), "PLAN", "", -1); bBack.draw(w);
 }
 };
 Screen* makePlanScreen(App& app) { return new PlanScreen(app); }
