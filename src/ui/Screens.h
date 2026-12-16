@@ -4,3 +4,5 @@
 Screen* makeRunScreen(App& app); // Run: the simulation played from a plan or by hand
 Screen* makePlanScreen(App& app); // Plan: danger scrubber, auto-plan, compare and the hand-drawn route
 Screen* makeLoginScreen(App& app); // Login: log in, register and password recovery
+Screen* makeMenuScreen(App& app); // Menu: role-based main menu
+Screen* makeLevelsScreen(App& app); // Level select: one card per level with its best score
