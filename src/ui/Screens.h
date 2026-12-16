@@ -9,3 +9,4 @@ Screen* makeLevelsScreen(App& app); // Level select: one card per level with its
 Screen* makeResultScreen(App& app); // Result: outcome, score breakdown, rank and replay save
 Screen* makeBoardScreen(App& app); // Leaderboard: top 10 per level with merge-sort buttons
 Screen* makeReplayScreen(App& app); // Replay: step, step back and scrub through a run
+Screen* makeBenchScreen(App& app); // Benchmark: sort table, bar chart and planner timings
