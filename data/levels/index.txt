@@ -1,2 +1,3 @@
 tutorial.txt Tutorial_Quiet_Night
 level1.txt Meridian_Bank
+level3.txt Obsidian_Reserve
